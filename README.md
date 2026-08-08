@@ -12,7 +12,6 @@
 [![Imports: isort](https://img.shields.io/badge/%20imports-isort-%231674b1)](https://pycqa.github.io/isort/)
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://github.com/pre-commit/pre-commit)
 
-
 > Agent wrapper for [Lissy93/web-check](https://github.com/Lissy93/web-check) — 31 OSINT checks as MCP tools + CLI.
 
 Gap verified 2026-07-25: no public MCP/SDK/Hermes skill existed for this API. This package fills it.
@@ -151,8 +150,9 @@ python3 -m pytest tests/ -v
 
 All network paths mocked — no live API required for CI.
 
+## Production Readiness Features (unreleased; target v0.4.0)
 
-## Production Readiness Features (v0.4.0)
+> These features are available on `main`. The latest published package remains v0.3.0; the v0.4.0 release and MCP Registry namespace migration are tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45).
 
 ### Reliability
 
@@ -188,7 +188,6 @@ All network paths mocked — no live API required for CI.
 4. **Configure rate limiting**: Adjust `WEB_CHECK_RATE_LIMIT`
 5. **Monitor health endpoint**: Use cache/rate stats
 6. **Use Docker**: Non-root user, healthcheck included
-
 
 ## License
 

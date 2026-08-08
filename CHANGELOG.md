@@ -5,39 +5,59 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
 
-## [0.4.0] - 2026-08-08
+> Target release: **0.4.0**. These changes are available on `main`, but the latest published package and current package/server metadata remain at 0.3.0. Release and official MCP Registry work are tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45).
 
-### Wave 4: Production Readiness
+### Added
 
-#### Reliability
-- **Retry logic** with exponential backoff (WEB_CHECK_MAX_RETRIES)
-- **Circuit breaker** pattern for failing APIs
-- **Input validation** for all parameters
+#### Production Readiness
 
-#### Performance
-- **In-memory caching** with TTL (WEB_CHECK_CACHE_TTL)
-- **Rate limiting** with token bucket (WEB_CHECK_RATE_LIMIT)
+- Retry logic with exponential backoff (`WEB_CHECK_MAX_RETRIES`)
+- Circuit breaker protection for failing APIs
+- Input validation for URLs, check names, groups and timeouts
+- In-memory TTL cache (`WEB_CHECK_CACHE_TTL`)
+- Token-bucket rate limiting (`WEB_CHECK_RATE_LIMIT`)
+- Health telemetry through `cache_stats` and `rate_limit_stats`
 
-#### New Environment Variables
-- `WEB_CHECK_MAX_RETRIES` (default: 3)
-- `WEB_CHECK_CACHE_TTL` (default: 300, 0=disabled)
-- `WEB_CHECK_RATE_LIMIT` (default: 1.0 req/s)
+#### Repository Capabilities
 
-#### Enhanced Health Endpoint
-- `cache_stats`: hits, misses, hit_rate, size, ttl_seconds
-- `rate_limiter_stats`: tokens_per_second, bucket_size, current_tokens, total_waits
+- README coverage/download/security badges
+- GitHub Discussions, CodeQL and stale-issue automation
+- MCP STDIO integration tests and expanded Wave 4 regressions
 
-#### Testing
-- Added 100+ comprehensive tests for Wave 4 features
-- Test coverage maintained at 90%+
+### Changed
 
+- Applied the thread-safe rate limiter to every real HTTP attempt, including retries and fallback bases, while keeping cache hits free
+- Restored required Ruff formatting/lint and mypy gates with pinned tool versions
+- Upgraded all permanent checkout steps to `actions/checkout@v7` and the native Node 24 runtime
+- Added a 10-minute bound and step-level non-blocking policy to optional Codecov telemetry
+
+### Fixed
+
+- Repaired Wave 4 client initialization, validation, fallback, retry and result-handling regressions
+- Made STDIO shutdown graceful when a host disconnects with BrokenPipe/EPIPE
+- Connected the previously unused rate limiter to the request path and exposed coherent health statistics
+
+### Security and CI
+
+- Added CodeQL analysis
+- Enforced a 90% coverage floor through `.coveragerc`
+- Kept required tests and coverage independent from optional Codecov availability
+- Preserved pip-audit, Bandit, Docker and manifest smoke checks
+
+### Testing
+
+- Expanded the suite to 141 tests
+- Validated Python 3.10, 3.11 and 3.12 on Ubuntu plus Python 3.12 on macOS
+- Maintained complete 10/10 CI, security, Docker and CodeQL matrices through the infrastructure hardening changes
 
 ## [0.3.0] - 2026-08-07
 
 ### Added
 
 #### Core Features
+
 - **MCP Server** with 8 tools: `webcheck_run`, `webcheck_ssl`, `webcheck_dns`, `webcheck_security`, `webcheck_headers`, `webcheck_whois`, `webcheck_list_checks`, `webcheck_health`
 - **31 OSINT checks** wrapped from Lissy93/web-check API
 - **6 check presets**: `quick`, `security`, `server`, `quality`, `heavy`, `all`
@@ -48,6 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Tool annotations** (`readOnlyHint`, `openWorldHint`) for MCP clients
 
 #### Infrastructure
+
 - **GitHub Actions CI** — multi-OS (Ubuntu, macOS), multi-Python (3.10, 3.11, 3.12)
 - **Docker image** — python:3.12-slim based, non-root user, healthcheck
 - **docker-compose.yml** — self-host option with upstream web-check
@@ -59,6 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Pre-commit hooks** with ruff
 
 #### Documentation
+
 - **SECURITY.md** — vulnerability reporting policy
 - **CONTRIBUTING.md** — developer guide with setup instructions
 - **ROADMAP.md** — project tracking and status
@@ -67,6 +89,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **README.md** — comprehensive usage guide with examples
 
 #### Testing
+
 - **52+ unit tests** covering client, server, and STDIO modules
 - **90%+ code coverage** (pytest-cov)
 - **Mocked network** tests via FakeOpener fixture
@@ -96,6 +119,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.2.0] - 2026-07-25
 
 ### Added
+
 - Initial release
 - Basic MCP server implementation
 - Core OSINT checks wrapper
@@ -105,9 +129,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - 2026-07-25
 
 ### Added
+
 - Project scaffolding
 - Initial client implementation
 
+[Unreleased]: https://github.com/ameobius-ai/web-check-mcp/commits/main
 [0.3.0]: https://github.com/ameobius-ai/web-check-mcp/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ameobius-ai/web-check-mcp/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ameobius-ai/web-check-mcp/releases/tag/v0.1.0

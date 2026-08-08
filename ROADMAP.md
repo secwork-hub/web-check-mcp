@@ -1,131 +1,112 @@
 # Web Check MCP — Roadmap
 
 > Project tracking for the MCP wrapper around Lissy93/web-check OSINT API.
+> Release claims follow published artifacts and package metadata, not feature names on `main`.
 
 ## Status Legend
 
 - ✅ Done
-- 🔧 In Progress
+- 🔧 In progress
 - 📋 Planned
 - 💡 Idea
 
 ---
 
-## v0.3.0 (Current)
+## Release Status
 
-### Completed
+| Surface | Current state | Notes |
+|---|---|---|
+| PyPI and package metadata | `0.3.0` | Latest published package and current `pyproject.toml` / `server.json` version |
+| `main` | Unreleased, target `0.4.0` | Wave 4 and later reliability/CI hardening are available from source |
+| GitHub tags and releases | None | A `v0.4.0` tag and GitHub Release have not been cut |
+| Official MCP Registry | Not published | Namespace migration and publishing are tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45) |
 
-- [x] **Core MCP Server** — 8 tools (run, ssl, dns, security, headers, whois, list_checks, health)
-- [x] **31 OSINT checks** via upstream API
-- [x] **6 presets** — quick, security, server, quality, heavy, all
-- [x] **CLI interface** — manifest, list, health, run, check
-- [x] **Zero pip dependencies** — stdlib only (Python 3.10+)
-- [x] **Parallel fan-out** for multi-check runs
-- [x] **Auto-failover** between public APIs
-- [x] **Docker support** — slim Python 3.12 image (non-root user, healthcheck)
-- [x] **Test suite** — 90+ tests, 90%+ coverage
-- [x] **CI pipeline** — GitHub Actions with pytest, mypy, ruff, coverage
-- [x] **Type safety** — Clean mypy
-- [x] **Version sync** — pyproject.toml + server.json aligned at 0.3.0
-- [x] **Dev extras** — pip install -e .[dev]
-- [x] **CONTRIBUTING.md** — Developer guide
-- [x] **Pre-commit hooks** — ruff + basic hooks
-- [x] **SECURITY.md** — Vulnerability reporting policy
-- [x] **Issue templates** — Bug report + feature request
-- [x] **PR template** — With checklist
-- [x] **.dockerignore** — Cleaner Docker builds
-- [x] **Dockerfile security** — Non-root user, no editable install, healthcheck
-- [x] **Enhanced CI** — Coverage, mypy, pip-audit, bandit, Docker build test
-- [x] **Dependabot** — Automated dependency updates (pip, github-actions, docker)
-- [x] **PyPI classifiers** — Better discoverability
-- [x] **Project URLs** — Homepage, docs, issues, changelog
-- [x] **mypy config** — Comprehensive type checking
-- [x] **black config** — Code formatter
-- [x] **Release workflow** — Automated PyPI publishing on tag
-- [x] **GitHub Release** — Auto-create releases with changelog
-
-### In Progress
-
-- [ ] **Coverage tracking** — Codecov integration (waiting for first upload)
+> Features on `main` are not assumed to be available from PyPI until a release is published.
 
 ---
 
-## v0.4.0 (Next Minor)
+## v0.3.0 — Published Package
 
-### Planned
+### Included
 
-- [ ] **Update CHANGELOG.md** with all v0.3.0 improvements
-- [ ] **Add more badges** to README (coverage, downloads, security)
-- [ ] **Enable GitHub Discussions** for community Q&A
-- [ ] **Add CodeQL** for advanced security scanning
-- [ ] **Stale issues bot** — Auto-close inactive issues
-- [ ] **GitHub Pages** — Static documentation site
-- [ ] **Performance benchmarks** — Track CI time and package size
-- [ ] **Integration tests** — End-to-end MCP client testing
+- [x] **Core MCP server** — 8 tools for run, SSL, DNS, security, headers, WHOIS, check listing and health
+- [x] **31 OSINT checks** from the upstream API
+- [x] **6 presets** — quick, security, server, quality, heavy and all
+- [x] **CLI and STDIO transports** — manifest, list, health, run, check and MCP JSON-RPC
+- [x] **Zero runtime pip dependencies** — Python 3.10+
+- [x] **Parallel fan-out and API failover**
+- [x] **Docker support** — non-root Python 3.12 image with healthcheck
+- [x] **Automated CI and release workflow configuration**
+
+---
+
+## Unreleased — Target v0.4.0
+
+### Delivered on `main`
+
+- [x] **Production-readiness features** — retry, validation, circuit breaker, cache and token-bucket rate limiting ([#26](https://github.com/ameobius-ai/web-check-mcp/issues/26)–[#35](https://github.com/ameobius-ai/web-check-mcp/issues/35))
+- [x] **Wave 4 client correctness** — initialization, validation, fallback and result handling repaired; full suite restored ([#39](https://github.com/ameobius-ai/web-check-mcp/issues/39), [#43](https://github.com/ameobius-ai/web-check-mcp/pull/43))
+- [x] **Graceful STDIO disconnects** — BrokenPipe/EPIPE exits cleanly ([#40](https://github.com/ameobius-ai/web-check-mcp/issues/40), [#48](https://github.com/ameobius-ai/web-check-mcp/pull/48))
+- [x] **Enforced request pacing** — thread-safe limiter applied to every HTTP attempt while cache hits remain free ([#41](https://github.com/ameobius-ai/web-check-mcp/issues/41), [#49](https://github.com/ameobius-ai/web-check-mcp/pull/49))
+- [x] **Community and repository automation** — badges, Discussions, CodeQL, stale bot, Wave 4 docs and MCP integration tests ([#22](https://github.com/ameobius-ai/web-check-mcp/issues/22)–[#25](https://github.com/ameobius-ai/web-check-mcp/issues/25), [#36](https://github.com/ameobius-ai/web-check-mcp/issues/36)–[#38](https://github.com/ameobius-ai/web-check-mcp/issues/38))
+- [x] **Required code-quality gates** — Ruff formatting/lint and mypy are green in CI ([#46](https://github.com/ameobius-ai/web-check-mcp/issues/46), [#47](https://github.com/ameobius-ai/web-check-mcp/pull/47))
+- [x] **Node 24 Actions compatibility** — all permanent checkout steps use `actions/checkout@v7` ([#50](https://github.com/ameobius-ai/web-check-mcp/issues/50), [#51](https://github.com/ameobius-ai/web-check-mcp/pull/51))
+- [x] **Enforced coverage floor** — coverage-enabled runs fail below 90% ([#42](https://github.com/ameobius-ai/web-check-mcp/issues/42), [#53](https://github.com/ameobius-ai/web-check-mcp/pull/53))
+- [x] **Bounded optional telemetry** — Codecov upload has a 10-minute timeout and cannot mask required test/coverage results ([#52](https://github.com/ameobius-ai/web-check-mcp/issues/52), [#54](https://github.com/ameobius-ai/web-check-mcp/pull/54))
+
+### Release Gate
+
+- [ ] Migrate the MCP namespace from `io.github.AMEOBIUS-space` to `io.github.ameobius-ai` ([#45](https://github.com/ameobius-ai/web-check-mcp/issues/45))
+- [ ] Align package and server metadata at `0.4.0` as part of the release change
+- [ ] Publish the package, create a `v0.4.0` tag/GitHub Release and submit to the official MCP Registry after the new marker is present in the published README
+
+### Candidate Follow-ups
+
+- [ ] **GitHub Pages** — static documentation site
+- [ ] **Performance benchmarks** — track CI duration, package size and Docker image size
 
 ### Ideas
 
-- [ ] **Streaming responses** for long-running checks
-- [ ] **Cache layer** to avoid redundant API calls
-- [ ] **Custom check groups** via config file
-- [ ] **Webhook notifications** for security alerts
-- [ ] **Multi-tenant support** for self-hosted instances
-- [ ] **Batch processing** for multiple domains
-- [ ] **Historical tracking** of check results
-- [ ] **Plugin system** for custom check implementations
+- [ ] Streaming responses for long-running checks
+- [ ] Custom check groups via configuration
+- [ ] Webhook notifications for security alerts
+- [ ] Multi-tenant support for self-hosted instances
+- [ ] Batch processing for multiple domains
+- [ ] Historical tracking of check results
+- [ ] Plugin system for custom checks
 
 ---
 
-## Infrastructure
+## Infrastructure Status
 
-### Completed
-
-- [x] GitHub Actions CI (multi-OS, multi-Python)
-- [x] PyPI publishing (automated on tag)
-- [x] Docker image (secure, non-root, healthcheck)
-- [x] License (MIT)
-- [x] Dependabot (pip, github-actions, docker)
-- [x] Issue + PR templates
-- [x] SECURITY.md
-- [x] CONTRIBUTING.md
-- [x] .pre-commit-config.yaml
-- [x] .dockerignore
-
-### Planned
-
-- [ ] Codecov integration
-- [ ] CodeQL security scanning
-- [ ] Stale bot for inactive issues
-- [ ] GitHub Pages documentation site
-- [ ] GitHub Discussions
+| Capability | Status | Evidence |
+|---|---|---|
+| Multi-OS / multi-Python CI | ✅ | Python 3.10–3.12 on Ubuntu plus Python 3.12 on macOS |
+| Ruff and mypy gates | ✅ | Pinned Ruff 0.16.2 and mypy 2.3.0 |
+| Coverage regression gate | ✅ | `fail_under = 90` in `.coveragerc` |
+| Codecov telemetry | ✅ | Optional upload is bounded and non-blocking |
+| CodeQL | ✅ | Required analysis workflow is green |
+| Security scans | ✅ | pip-audit and Bandit run in CI |
+| Docker build/smoke | ✅ | Image build and manifest smoke are required checks |
+| Stale issue automation | ✅ | Dedicated workflow enabled |
+| GitHub Discussions | ✅ | Enabled via #23 |
+| Release automation | 🔧 | Workflow exists; next public release is gated by [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45) |
+| Official MCP Registry | 📋 | Namespace migration and publication tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45) |
 
 ---
 
-## Metrics
+## Quality Snapshot
 
-| Metric | Current | Target | Status |
-|--------|---------|--------|--------|
-| Test Coverage | 90%+ | 95% | ✅ |
-| Type Coverage | 100% | 100% | ✅ |
-| Issues Closed | 15/15 | — | ✅ |
-| CI Time | ~3min | <2min | 🔧 |
-| Docker Image Size | ~150MB | <100MB | 📋 |
-| PyPI Downloads | New | TBD | 💡 |
-| GitHub Stars | New | TBD | 💡 |
+| Metric | Current state |
+|---|---|
+| Test suite | 141 tests; complete CI matrices green |
+| Coverage | 90% minimum enforced |
+| Required PR checks | 10/10 across test, lint/type, security, Docker, manifest and CodeQL |
+| Runtime support | Python 3.10–3.13 package metadata; CI exercises 3.10–3.12 |
+| Runtime dependencies | Zero third-party pip dependencies |
+| Published package | `web-check-mcp` 0.3.0 |
 
----
-
-## Recent Commits (Wave 2 — Infrastructure)
-
-| Commit | Description | Issues |
-|--------|-------------|--------|
-| `71e1888` | Release workflow + pyproject improvements | #14, #15 |
-| `95c0f33` | Enhanced CI + Dependabot | #12, #13 |
-| `4a3d66d` | Docker improvements | #10, #11 |
-| `e6f9b43` | SECURITY.md + GitHub templates | #7, #8, #9 |
-| `9955bda` | Comprehensive coverage tests | #4 |
-| `3ce97fc` | CONTRIBUTING.md + pre-commit | #5, #6 |
-| `d83e339` | Fix mypy, sync versions, dev extras | #1, #2, #3 |
+Volatile issue/commit counters and unmeasured size claims are intentionally omitted; linked issues, CI and published artifacts are the source of truth.
 
 ---
 
@@ -143,6 +124,4 @@ MIT — see [LICENSE](LICENSE) for details.
 
 ---
 
-*Last updated: 2026-08-08*
-*Total issues resolved: 15*
-*Total commits in main: 15+*
+*Last reviewed: 2026-08-08.*
