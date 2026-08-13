@@ -11,3 +11,5 @@ The CI workflow publishes a short **informational** table in the GitHub Actions 
 > These values are **not** fixed budgets, historical benchmarks, or pass/fail thresholds. Hosted runners, caches, operating systems, and base images vary. The summary is a lightweight observation point that can inform a later, deliberately scoped decision about regression budgets.
 
 The formatter lives in `scripts/ci_metrics.py`. It uses only the Python standard library, accepts explicit byte and duration values, and makes no network calls. This keeps its unit tests deterministic and allows the CI summary step to tolerate missing measurements without failing a pull request or a `main` build.
+
+The existing CI workflow also supports a manual run through `workflow_dispatch`. This is a verification path for API-published branches; it does not replace, relax, or add any required pull-request checks.
