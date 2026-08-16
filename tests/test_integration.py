@@ -45,7 +45,7 @@ class TestMCPIntegration:
             response = json.loads(proc.stdout.readline())
 
             assert response["id"] == 2
-            assert len(response["result"]["tools"]) == 8
+            assert len(response["result"]["tools"]) == 10
 
         finally:
             proc.terminate()

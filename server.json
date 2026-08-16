@@ -1,18 +1,18 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.AMEOBIUS-space/web-check-mcp",
+  "name": "io.github.ameobius-ai/web-check-mcp",
   "title": "Web Check MCP",
   "description": "Agent wrapper for Lissy93 Web Check \u2014 31 OSINT checks as MCP tools + CLI. Zero pip deps, multi-base failover, parallel fan-out.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "repository": {
-    "url": "https://github.com/AMEOBIUS-space/web-check-mcp",
+    "url": "https://github.com/ameobius-ai/web-check-mcp",
     "source": "github"
   },
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "web-check-mcp",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "transport": {
         "type": "stdio"
       },
@@ -47,6 +47,34 @@
         {
           "name": "WEB_CHECK_MAX_CHARS",
           "description": "Max JSON chars per check payload before truncation (default 12000).",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false
+        },
+        {
+          "name": "WEB_CHECK_MAX_RETRIES",
+          "description": "Retries per request on 5xx/connection errors with exponential backoff (default 3).",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false
+        },
+        {
+          "name": "WEB_CHECK_CACHE_TTL",
+          "description": "Result cache TTL in seconds (default 300; 0 disables caching).",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false
+        },
+        {
+          "name": "WEB_CHECK_RATE_LIMIT",
+          "description": "Token-bucket rate limit in requests/second against the Web Check API (default 1.0).",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false
+        },
+        {
+          "name": "WEB_CHECK_CACHE_DIR",
+          "description": "Opt-in directory for a persistent sqlite result cache (survives restarts; required by webcheck_diff).",
           "isRequired": false,
           "format": "string",
           "isSecret": false

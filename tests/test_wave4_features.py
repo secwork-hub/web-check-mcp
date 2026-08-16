@@ -434,7 +434,23 @@ class TestRateLimiter:
         assert result["ok"] is True
         assert opener.call_count == 2
         assert limiter.acquire.call_count == 2
-        limiter.acquire.assert_called_with(timeout=0.0)
+        # Blocking acquire (no timeout=0.0): the limiter must actually throttle.
+        limiter.acquire.assert_called_with()
+
+    def test_acquire_timeout_surfaces_rate_limit_error(self):
+        opener = FakeOpener([(200, {"ok": True})])
+        client = WebCheckClient(base_url="https://test.com/api", opener=opener, fallback=False)
+        limiter = Mock(spec=RateLimiter)
+        limiter.acquire.return_value = False
+        client._rate_limiter = limiter
+
+        with patch.object(time, "sleep"):
+            status, data, err = client._http_get("https://test.com/api/status?url=x")
+
+        assert status == 0
+        assert data == {"error": "rate limit timeout"}
+        assert err == "rate limit timeout"
+        assert opener.call_count == 0  # never reached the network
 
     def test_cache_hit_does_not_consume_another_token(self):
         opener = FakeOpener([(200, {"ok": True})])

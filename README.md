@@ -1,10 +1,10 @@
 # Web Check MCP
 
-<!-- mcp-name: io.github.AMEOBIUS-space/web-check-mcp -->
+<!-- mcp-name: io.github.ameobius-ai/web-check-mcp -->
 
 [![PyPI](https://img.shields.io/pypi/v/web-check-mcp)](https://pypi.org/project/web-check-mcp/)
 [![Python](https://img.shields.io/pypi/pyversions/web-check-mcp)](https://pypi.org/project/web-check-mcp/)
-[![CI](https://github.com/AMEOBIUS-space/web-check-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/AMEOBIUS-space/web-check-mcp/actions/workflows/ci.yml)
+[![CI](https://github.com/ameobius-ai/web-check-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/ameobius-ai/web-check-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![codecov](https://codecov.io/gh/ameobius-ai/web-check-mcp/branch/main/graph/badge.svg)](https://codecov.io/gh/ameobius-ai/web-check-mcp)
 [![Security: bandit](https://img.shields.io/badge/security-bandit-yellow.svg)](https://github.com/PyCQA/bandit)
@@ -18,10 +18,12 @@ Gap verified 2026-07-25: no public MCP/SDK/Hermes skill existed for this API. Th
 
 ## Features
 
-- **8 MCP tools**: `webcheck_run`, `webcheck_ssl`, `webcheck_dns`, `webcheck_security`, `webcheck_headers`, `webcheck_whois`, `webcheck_list_checks`, `webcheck_health`
+- **10 MCP tools**: `webcheck_run`, `webcheck_run_many`, `webcheck_diff`, `webcheck_ssl`, `webcheck_dns`, `webcheck_security`, `webcheck_headers`, `webcheck_whois`, `webcheck_list_checks`, `webcheck_health`
 - **31 OpenAPI checks** from upstream (`ssl`, `dns`, `headers`, `ports`, `firewall`, `whois`, …)
-- **Presets**: `quick` | `security` | `server` | `quality` | `heavy` | `all`
+- **Presets**: `quick` | `security` | `server` | `quality` | `heavy` | `redops-seed` | `all`
 - **Parallel fan-out** + **payload truncation** (agent-context safe)
+- **Shared client state** — cache / circuit breakers / rate limiter persist across tool calls in MCP mode
+- **Optional persistent disk cache** (`WEB_CHECK_CACHE_DIR`, sqlite) — snapshots survive restarts and power `webcheck_diff`
 - **Zero pip deps** — Python 3.10+ stdlib only
 - **STDIO JSON-RPC** with `initialize` handshake + tool annotations (`readOnlyHint` + `openWorldHint`)
 
@@ -125,7 +127,7 @@ After `pip install web-check-mcp`:
 }
 ```
 
-Official registry metadata lives in [`server.json`](./server.json) (`io.github.AMEOBIUS-space/web-check-mcp`). Publish with `mcp-publisher` after the next PyPI release that includes the `mcp-name` marker above.
+Official registry metadata lives in [`server.json`](./server.json) (`io.github.ameobius-ai/web-check-mcp`). Publish with `mcp-publisher` after the next PyPI release that includes the `mcp-name` marker above.
 
 ## Tool Reference
 
@@ -134,13 +136,15 @@ Official registry metadata lives in [`server.json`](./server.json) (`io.github.A
 | `webcheck_list_checks` | Catalog of endpoints / groups |
 | `webcheck_health` | Probe API base reachability |
 | `webcheck_run` | Parallel multi-check (default group=`quick`) |
+| `webcheck_run_many` | Same checks across up to 50 hosts; per-host rollup |
+| `webcheck_diff` | Fresh run vs last disk-cached snapshot (needs `WEB_CHECK_CACHE_DIR`) |
 | `webcheck_ssl` | Certificate chain |
 | `webcheck_dns` | DNS records |
 | `webcheck_security` | Security preset bundle |
 | `webcheck_headers` | HTTP headers |
 | `webcheck_whois` | Domain WHOIS |
 
-Env: `WEB_CHECK_BASE_URL`, `WEB_CHECK_TIMEOUT`, `WEB_CHECK_MAX_WORKERS`, `WEB_CHECK_MAX_CHARS`.
+Env: `WEB_CHECK_BASE_URL`, `WEB_CHECK_TIMEOUT`, `WEB_CHECK_MAX_WORKERS`, `WEB_CHECK_MAX_CHARS`, `WEB_CHECK_CACHE_DIR`.
 
 ## Tests
 
@@ -150,9 +154,9 @@ python3 -m pytest tests/ -v
 
 All network paths mocked — no live API required for CI.
 
-## Production Readiness Features (unreleased; target v0.4.0)
+## Production Readiness Features (v0.4.0)
 
-> These features are available on `main`. The latest published package remains v0.3.0; the v0.4.0 release and MCP Registry namespace migration are tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45).
+> These features are available on `main`. The latest published package remains v0.3.0; the v0.4.0 release and MCP Registry publication are tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45).
 
 ### Reliability
 
@@ -162,11 +166,13 @@ All network paths mocked — no live API required for CI.
 
 **Input Validation** - Validates URLs, check names, groups, timeouts. Clear error messages instead of exceptions.
 
+**Shared client state** - One long-lived client per MCP server: cache, circuit breakers, rate limiter and sticky-base selection now persist across tool calls (they were per-call and therefore dead before v0.4.0).
+
 ### Performance
 
-**Caching** - TTL-based cache reduces redundant API calls. Configure: `WEB_CHECK_CACHE_TTL` (default: 300s). Stats in health endpoint.
+**Caching** - TTL-based cache reduces redundant API calls. Configure: `WEB_CHECK_CACHE_TTL` (default: 300s). Stats in health endpoint. Set `WEB_CHECK_CACHE_DIR` for a persistent sqlite cache that survives MCP process restarts (also required by `webcheck_diff`).
 
-**Rate Limiting** - Token bucket protects API. Configure: `WEB_CHECK_RATE_LIMIT` (default: 1.0 req/s). Burst: 10 requests.
+**Rate Limiting** - Blocking token bucket actually throttles requests. Configure: `WEB_CHECK_RATE_LIMIT` (default: 1.0 req/s). Burst: 10 requests.
 
 ### Environment Variables
 
@@ -179,6 +185,7 @@ All network paths mocked — no live API required for CI.
 | `WEB_CHECK_MAX_RETRIES` | `3` | Retry attempts |
 | `WEB_CHECK_CACHE_TTL` | `300` | Cache TTL (seconds, 0=disabled) |
 | `WEB_CHECK_RATE_LIMIT` | `1.0` | Requests per second |
+| `WEB_CHECK_CACHE_DIR` | _(unset)_ | Opt-in dir for persistent sqlite cache + diff snapshots |
 
 ## Production Deployment
 

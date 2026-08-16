@@ -1,7 +1,7 @@
 ---
 name: web-check-mcp
-description: Run OSINT website recon via web-check-mcp (31 checks, 8 MCP tools, zero pip deps).
-version: 0.2.0
+description: Use when recon of a domain/URL is needed — SSL, DNS, headers, WHOIS, WAF, tech stack, ports via web-check-mcp (31 checks, 10 MCP tools, zero pip deps).
+version: 0.4.0
 metadata:
   hermes:
     tags: [security, osint, mcp, web-check, recon]
@@ -12,7 +12,7 @@ metadata:
 
 Thin agent wrapper around [Lissy93/web-check](https://github.com/Lissy93/web-check): SSL, DNS, headers, WHOIS, firewall, ports, and 25+ more OpenAPI checks — as MCP tools + CLI. Pure Python 3.10+ stdlib.
 
-Repo: https://github.com/AMEOBIUS-space/web-check-mcp  
+Repo: https://github.com/ameobius-ai/web-check-mcp  
 PyPI: `pip install web-check-mcp` (0.2.0+)
 
 ## When to Use
@@ -69,6 +69,8 @@ cp -R skills/security/web-check-mcp ~/.hermes/skills/security/
 3. **Deepen only as needed**:
    - Security bundle → `webcheck_security` or `group: security`
    - Single fact → `webcheck_ssl` / `webcheck_dns` / `webcheck_headers` / `webcheck_whois`
+   - Many hosts, same checks → `webcheck_run_many` (≤50 URLs, per-host rollup)
+   - "What changed since last time?" → `webcheck_diff` (needs `WEB_CHECK_CACHE_DIR`)
    - Catalog → `webcheck_list_checks` (optional `group`)
 4. **Avoid `heavy` unless asked** — screenshot / ports / traceroute are slow and noisy.
 5. **Summarize for the user** — lead with ok/fail counts, resolved base, and the few checks that matter; do not dump full truncated JSON unless requested.
@@ -85,10 +87,14 @@ cp -R skills/security/web-check-mcp ~/.hermes/skills/security/
 | `webcheck_security` | Security preset bundle |
 | `webcheck_headers` | HTTP response headers |
 | `webcheck_whois` | Domain registration / RDAP |
+| `webcheck_run_many` | Same checks across ≤50 hosts, per-host rollup |
+| `webcheck_diff` | Delta vs previous run (disk cache required) |
 
 ### Presets (`group`)
 
-`quick` · `security` · `server` · `quality` · `heavy` · `all`
+`quick` · `security` · `server` · `quality` · `heavy` · `redops-seed` · `all`
+
+`redops-seed` = get-ip, dns, tech-stack, ports, headers, ssl, redirects — the BB first-touch bundle.
 
 ### Env knobs
 
@@ -98,6 +104,10 @@ cp -R skills/security/web-check-mcp ~/.hermes/skills/security/
 | `WEB_CHECK_TIMEOUT` | `25` | Seconds per request |
 | `WEB_CHECK_MAX_WORKERS` | `6` | Parallel fan-out |
 | `WEB_CHECK_MAX_CHARS` | `12000` | Per-check JSON truncation |
+| `WEB_CHECK_CACHE_TTL` | `300` | Result cache TTL seconds |
+| `WEB_CHECK_CACHE_DIR` | (unset) | Set to enable SQLite disk cache — required for `webcheck_diff` |
+| `WEB_CHECK_RATE_LIMIT` | `1.0` | Requests/sec toward upstream |
+| `WEB_CHECK_MAX_RETRIES` | `3` | Per-request retries with backoff |
 
 ### CLI (non-MCP)
 
@@ -132,7 +142,7 @@ export WEB_CHECK_BASE_URL=http://127.0.0.1:3000/api
 
 ```bash
 web-check-mcp health          # reachable true
-web-check-mcp --manifest       # server name web-check-mcp, 8 tools
+web-check-mcp --manifest       # server name web-check-mcp, 10 tools
 web-check-mcp run example.com --group quick   # ok_count > 0
 ```
 

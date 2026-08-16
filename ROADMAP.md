@@ -53,11 +53,15 @@
 - [x] **Node 24 Actions compatibility** — all permanent checkout steps use `actions/checkout@v7` ([#50](https://github.com/ameobius-ai/web-check-mcp/issues/50), [#51](https://github.com/ameobius-ai/web-check-mcp/pull/51))
 - [x] **Enforced coverage floor** — coverage-enabled runs fail below 90% ([#42](https://github.com/ameobius-ai/web-check-mcp/issues/42), [#53](https://github.com/ameobius-ai/web-check-mcp/pull/53))
 - [x] **Bounded optional telemetry** — Codecov upload has a 10-minute timeout and cannot mask required test/coverage results ([#52](https://github.com/ameobius-ai/web-check-mcp/issues/52), [#54](https://github.com/ameobius-ai/web-check-mcp/pull/54))
+- [x] **Reliability features actually engaged in MCP mode** — one long-lived shared client per server (cache / circuit breakers / rate limiter / sticky base persist across tool calls; previously per-call and dead), thread-safe cache + breakers, blocking rate-limiter acquire (the old `timeout=0.0` call never throttled)
+- [x] **Persistent disk cache** — opt-in sqlite cache via `WEB_CHECK_CACHE_DIR` survives MCP process restarts (stdlib only, default off)
+- [x] **`webcheck_diff` tool** — fresh run vs last disk-cached snapshot; per-check added/removed/changed deltas
+- [x] **`webcheck_run_many` tool + `redops-seed` preset** — batch checks across up to 50 hosts through the shared limiter/cache with per-host rollup; passive first-pass preset feeding active recon tools
 
 ### Release Gate
 
-- [ ] Migrate the MCP namespace from `io.github.AMEOBIUS-space` to `io.github.ameobius-ai` ([#45](https://github.com/ameobius-ai/web-check-mcp/issues/45))
-- [ ] Align package and server metadata at `0.4.0` as part of the release change
+- [x] Migrate the MCP namespace from `io.github.AMEOBIUS-space` to `io.github.ameobius-ai` ([#45](https://github.com/ameobius-ai/web-check-mcp/issues/45)) — `server.json` + README `mcp-name` marker
+- [x] Align package and server metadata at `0.4.0` as part of the release change
 - [ ] Publish the package, create a `v0.4.0` tag/GitHub Release and submit to the official MCP Registry after the new marker is present in the published README
 
 ### Candidate Follow-ups
@@ -71,8 +75,6 @@
 - [ ] Custom check groups via configuration
 - [ ] Webhook notifications for security alerts
 - [ ] Multi-tenant support for self-hosted instances
-- [ ] Batch processing for multiple domains
-- [ ] Historical tracking of check results
 - [ ] Plugin system for custom checks
 
 ---

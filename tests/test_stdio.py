@@ -114,7 +114,7 @@ class TestHandleRpc:
 
     def test_tools_list(self):
         resp, _ = handle_rpc(self.server, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-        assert len(resp["result"]["tools"]) == 8
+        assert len(resp["result"]["tools"]) == 10
 
     def test_empty_resource_and_prompt_catalogs(self):
         res, _ = handle_rpc(self.server, {"jsonrpc": "2.0", "id": 3, "method": "resources/list"})
@@ -146,7 +146,7 @@ class TestStdioLoop:
         lines = [ln for ln in stdout.getvalue().splitlines() if ln.strip()]
         assert len(lines) == 3  # the notification is silent
         assert json.loads(lines[0])["result"]["serverInfo"]["name"] == "web-check-mcp"
-        assert len(json.loads(lines[1])["result"]["tools"]) == 8
+        assert len(json.loads(lines[1])["result"]["tools"]) == 10
 
     def test_content_length_session_replies_in_kind(self):
         stdin = _stream(

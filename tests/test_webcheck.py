@@ -240,7 +240,7 @@ class TestClient:
 
 class TestMCPServer:
     def test_tool_count(self):
-        assert len(TOOL_DEFS) == 8
+        assert len(TOOL_DEFS) == 10
 
     def test_tools_have_annotations(self):
         for t in TOOL_DEFS:
@@ -257,7 +257,7 @@ class TestMCPServer:
         s = WebCheckMCPServer()
         m = s.manifest()
         assert m["server"]["name"] == "web-check-mcp"
-        assert len(m["tools"]) == 8
+        assert len(m["tools"]) == 10
         assert m["config"]["check_count"] == 31
 
     def test_list_checks_tool(self):

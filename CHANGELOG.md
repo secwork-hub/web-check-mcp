@@ -7,9 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-> Target release: **0.4.0**. These changes are available on `main`, but the latest published package and current package/server metadata remain at 0.3.0. Release and official MCP Registry work are tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45).
+## [0.4.0] - 2026-08-16
+
+> Release tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45).
 
 ### Added
+
+#### Agent-scale tools
+
+- `webcheck_run_many` — batch recon for up to 50 hosts with per-host rollup
+- `webcheck_diff` — fresh run vs last disk snapshot delta (needs `WEB_CHECK_CACHE_DIR`)
+- `redops-seed` preset tuned for recon flywheel use with openindex-mcp
+- `DiskCache`: sqlite-backed response cache + snapshots (`WEB_CHECK_CACHE_DIR`, `WEB_CHECK_CACHE_TTL`)
+- Shared-client fix: rate limiter is now blocking and applied to every real HTTP
+  attempt (retries and fallback bases included); cache hits stay free
 
 #### Production Readiness
 
@@ -48,7 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Testing
 
-- Expanded the suite to 141 tests
+- Expanded the suite to 161 tests
 - Validated Python 3.10, 3.11 and 3.12 on Ubuntu plus Python 3.12 on macOS
 - Maintained complete 10/10 CI, security, Docker and CodeQL matrices through the infrastructure hardening changes
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sqlite3
 import ssl
 import threading
 import time
@@ -139,6 +140,8 @@ CHECK_GROUPS: dict[str, list[str]] = {
         "linked-pages",
     ],
     "heavy": ["screenshot", "ports", "trace-route", "quality"],
+    # Passive first-pass for redops recon: feeds target lists into active tools.
+    "redops-seed": ["get-ip", "dns", "tech-stack", "ports", "headers", "ssl", "redirects"],
     "all": sorted(CHECKS.keys()),
 }
 
@@ -266,38 +269,47 @@ class CircuitBreaker:
         self._failure_count = 0
         self._last_failure_time: float = 0.0
         self._last_success_time: float = 0.0
+        self._lock = threading.Lock()
 
-    @property
-    def state(self) -> str:
-        """Current circuit state, auto-transitions OPEN -> HALF_OPEN on timeout."""
+    def _state_locked(self) -> str:
+        """Current state with OPEN -> HALF_OPEN auto-transition. Caller holds _lock."""
         if self._state == self.OPEN and time.time() - self._last_failure_time >= self.recovery_timeout:
             self._state = self.HALF_OPEN
         return self._state
 
+    @property
+    def state(self) -> str:
+        """Current circuit state, auto-transitions OPEN -> HALF_OPEN on timeout."""
+        with self._lock:
+            return self._state_locked()
+
     def can_execute(self) -> bool:
         """Check if request should be allowed."""
-        state = self.state
-        return state in (self.CLOSED, self.HALF_OPEN)
+        with self._lock:
+            return self._state_locked() in (self.CLOSED, self.HALF_OPEN)
 
     def record_success(self):
         """Record successful request."""
-        self._failure_count = 0
-        self._state = self.CLOSED
-        self._last_success_time = time.time()
+        with self._lock:
+            self._failure_count = 0
+            self._state = self.CLOSED
+            self._last_success_time = time.time()
 
     def record_failure(self):
         """Record failed request."""
-        self._failure_count += 1
-        self._last_failure_time = time.time()
+        with self._lock:
+            self._failure_count += 1
+            self._last_failure_time = time.time()
 
-        if self._failure_count >= self.failure_threshold:
-            self._state = self.OPEN
+            if self._failure_count >= self.failure_threshold:
+                self._state = self.OPEN
 
     def reset(self):
         """Manually reset circuit breaker."""
-        self._state = self.CLOSED
-        self._failure_count = 0
-        self._last_failure_time = 0.0
+        with self._lock:
+            self._state = self.CLOSED
+            self._failure_count = 0
+            self._last_failure_time = 0.0
 
 
 class RateLimiter:
@@ -397,13 +409,14 @@ class RateLimiter:
 
 
 class ResultCache:
-    """Simple TTL-based in-memory cache for check results."""
+    """Simple TTL-based in-memory cache for check results. Thread-safe."""
 
     def __init__(self, ttl_seconds: int = 300):
         self.ttl = ttl_seconds
         self._cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self.hits = 0
         self.misses = 0
+        self._lock = threading.Lock()
 
     def _make_key(self, url: str, check: str) -> str:
         """Create cache key from URL and check name."""
@@ -415,16 +428,17 @@ class ResultCache:
             return None
 
         key = self._make_key(url, check)
-        if key in self._cache:
-            timestamp, data = self._cache[key]
-            if time.time() - timestamp < self.ttl:
-                self.hits += 1
-                return data
-            else:
-                # Expired
-                del self._cache[key]
+        with self._lock:
+            if key in self._cache:
+                timestamp, data = self._cache[key]
+                if time.time() - timestamp < self.ttl:
+                    self.hits += 1
+                    return data
+                else:
+                    # Expired
+                    del self._cache[key]
 
-        self.misses += 1
+            self.misses += 1
         return None
 
     def set(self, url: str, check: str, data: dict[str, Any]) -> None:
@@ -433,24 +447,119 @@ class ResultCache:
             return
 
         key = self._make_key(url, check)
-        self._cache[key] = (time.time(), data)
+        with self._lock:
+            self._cache[key] = (time.time(), data)
 
     def stats(self) -> dict:
         """Return cache statistics."""
+        with self._lock:
+            total = self.hits + self.misses
+            return {
+                "hits": self.hits,
+                "misses": self.misses,
+                "hit_rate": round(self.hits / total * 100, 1) if total > 0 else 0,
+                "size": len(self._cache),
+                "ttl_seconds": self.ttl,
+            }
+
+    def clear(self):
+        """Clear all cached entries."""
+        with self._lock:
+            self._cache.clear()
+            self.hits = 0
+            self.misses = 0
+
+
+class DiskCache:
+    """sqlite3-backed TTL cache so snapshots survive MCP process restarts.
+
+    Same get/set/stats/clear interface as ResultCache; adds snapshot() which
+    returns the last stored row regardless of TTL (webcheck_diff baseline).
+    """
+
+    def __init__(self, cache_dir: str, ttl_seconds: int = 300):
+        self.ttl = ttl_seconds
+        os.makedirs(cache_dir, exist_ok=True)
+        self.hits = 0
+        self.misses = 0
+        self._lock = threading.Lock()
+        self._conn = sqlite3.connect(os.path.join(cache_dir, "web_check_cache.sqlite3"), check_same_thread=False)
+        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.execute(
+            "CREATE TABLE IF NOT EXISTS cache ("
+            " key TEXT PRIMARY KEY, url TEXT NOT NULL, check_name TEXT NOT NULL,"
+            " fetched_at REAL NOT NULL, data TEXT NOT NULL)"
+        )
+        self._conn.commit()
+
+    @staticmethod
+    def _make_key(url: str, check: str) -> str:
+        return hashlib.sha256(f"{url}:{check}".encode()).hexdigest()
+
+    def _row(self, url: str, check: str):
+        key = self._make_key(url, check)
+        with self._lock:
+            return self._conn.execute("SELECT data, fetched_at FROM cache WHERE key = ?", (key,)).fetchone()
+
+    def get(self, url: str, check: str) -> dict[str, Any] | None:
+        """Get cached result if fresh, else None."""
+        if self.ttl <= 0:
+            return None
+        row = self._row(url, check)
+        with self._lock:
+            if row is not None and time.time() - row[1] < self.ttl:
+                self.hits += 1
+                return json.loads(row[0])
+            self.misses += 1
+        return None
+
+    def snapshot(self, url: str, check: str) -> tuple[float, dict[str, Any]] | None:
+        """Last stored row ignoring TTL -> (fetched_at, data) or None."""
+        row = self._row(url, check)
+        if row is None:
+            return None
+        return row[1], json.loads(row[0])
+
+    def set(self, url: str, check: str, data: dict[str, Any]) -> None:
+        key = self._make_key(url, check)
+        payload = json.dumps(data, ensure_ascii=False, default=str)
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO cache (key, url, check_name, fetched_at, data) VALUES (?, ?, ?, ?, ?)",
+                (key, url, check, time.time(), payload),
+            )
+            self._conn.commit()
+
+    def stats(self) -> dict:
+        with self._lock:
+            size = self._conn.execute("SELECT COUNT(*) FROM cache").fetchone()[0]
         total = self.hits + self.misses
         return {
             "hits": self.hits,
             "misses": self.misses,
             "hit_rate": round(self.hits / total * 100, 1) if total > 0 else 0,
-            "size": len(self._cache),
+            "size": size,
             "ttl_seconds": self.ttl,
+            "backend": "sqlite",
         }
 
     def clear(self):
-        """Clear all cached entries."""
-        self._cache.clear()
+        with self._lock:
+            self._conn.execute("DELETE FROM cache")
+            self._conn.commit()
         self.hits = 0
         self.misses = 0
+
+
+def _diff_payload(old: Any, new: Any) -> dict[str, Any]:
+    """Top-level dict delta; anything else collapses to a changed flag."""
+    if isinstance(old, dict) and isinstance(new, dict):
+        return {
+            "added": sorted(set(new) - set(old)),
+            "removed": sorted(set(old) - set(new)),
+            "changed": sorted(k for k in old.keys() & new.keys() if old[k] != new[k]),
+        }
+    return {"changed": True}
 
 
 class WebCheckClient:
@@ -484,7 +593,14 @@ class WebCheckClient:
         # Wave 4 production features: result cache, per-base circuit breakers
         # and a token-bucket rate limiter. Env vars are read per instance so
         # tests and operators can tune them without re-importing the module.
-        self._cache = ResultCache(ttl_seconds=int(os.environ.get("WEB_CHECK_CACHE_TTL", "300")))
+        # WEB_CHECK_CACHE_DIR (opt-in) swaps the in-memory cache for a sqlite
+        # one so snapshots survive MCP process restarts (webcheck_diff needs it).
+        cache_ttl = int(os.environ.get("WEB_CHECK_CACHE_TTL", "300"))
+        cache_dir = os.environ.get("WEB_CHECK_CACHE_DIR", "")
+        if cache_dir:
+            self._cache: ResultCache | DiskCache = DiskCache(cache_dir, ttl_seconds=cache_ttl)
+        else:
+            self._cache = ResultCache(ttl_seconds=cache_ttl)
         self._circuit_breakers: dict[str, CircuitBreaker] = {}
         self._rate_limiter = RateLimiter(
             tokens_per_second=float(os.environ.get("WEB_CHECK_RATE_LIMIT", "1.0")),
@@ -540,7 +656,9 @@ class WebCheckClient:
 
     @_with_retry()
     def _http_get(self, url: str) -> tuple[int, Any, str | None]:
-        self._rate_limiter.acquire(timeout=0.0)
+        # ponytail: blocking acquire; add Retry-After handling if 429s persist
+        if not self._rate_limiter.acquire():
+            return 0, {"error": "rate limit timeout"}, "rate limit timeout"
 
         req = urllib.request.Request(
             url,
@@ -608,7 +726,7 @@ class WebCheckClient:
                 return True
         return False
 
-    def check_one(self, check: str, url: str) -> dict[str, Any]:
+    def check_one(self, check: str, url: str, allow_cache: bool = True) -> dict[str, Any]:
         name = check.strip().lstrip("/")
         if name not in CHECKS:
             return {
@@ -619,11 +737,12 @@ class WebCheckClient:
                 "data": None,
             }
         target = _normalize_target(url)
-        # Check cache first
-        cached = self._cache.get(target, name)
-        if cached is not None:
-            cached["cached"] = True
-            return cached
+        # Check cache first (never mutate the stored dict — the cache entry
+        # doubles as the webcheck_diff snapshot baseline)
+        if allow_cache:
+            cached = self._cache.get(target, name)
+            if cached is not None:
+                return {**cached, "cached": True}
 
         path = CHECKS[name]["path"]
         # Use the param name the upstream API expects (most use 'url',
@@ -700,6 +819,7 @@ class WebCheckClient:
         checks: Sequence[str] | None = None,
         group: str | None = None,
         max_workers: int | None = None,
+        allow_cache: bool = True,
     ) -> dict[str, Any]:
         target = _normalize_target(url)
         names = self.resolve_checks(checks=checks, group=group)
@@ -707,10 +827,10 @@ class WebCheckClient:
         results: dict[str, dict[str, Any]] = {}
 
         if len(names) == 1:
-            results[names[0]] = self.check_one(names[0], target)
+            results[names[0]] = self.check_one(names[0], target, allow_cache)
         else:
             with ThreadPoolExecutor(max_workers=min(workers, len(names))) as pool:
-                futs = {pool.submit(self.check_one, n, target): n for n in names}
+                futs = {pool.submit(self.check_one, n, target, allow_cache): n for n in names}
                 for fut in as_completed(futs):
                     name = futs[fut]
                     try:
@@ -736,6 +856,86 @@ class WebCheckClient:
             "ok_count": ok_count,
             "fail_count": len(ordered) - ok_count,
             "results": ordered,
+        }
+
+    def run_many(
+        self,
+        urls: Sequence[str],
+        checks: Sequence[str] | None = None,
+        group: str | None = None,
+        max_workers: int | None = None,
+    ) -> dict[str, Any]:
+        """Same checks across multiple hosts.
+
+        # ponytail: hosts are sequential (checks fan out per host through the
+        # shared rate limiter); parallelize hosts if throughput matters.
+        Returns a per-host rollup; full results stay in the cache for
+        follow-up webcheck_run calls.
+        """
+        seen: list[str] = []
+        for u in urls or []:
+            t = _normalize_target(u)
+            if t not in seen:
+                seen.append(t)
+        hosts: dict[str, Any] = {}
+        for target in seen:
+            out = self.run(target, checks=checks, group=group, max_workers=max_workers)
+            hosts[target] = {
+                "ok_count": out["ok_count"],
+                "fail_count": out["fail_count"],
+                "resolved_base_url": out.get("resolved_base_url"),
+                "failed_checks": [r["check"] for r in out["results"] if not r.get("ok")],
+            }
+        return {
+            "urls": seen,
+            "hosts": hosts,
+            "ok_total": sum(h["ok_count"] for h in hosts.values()),
+            "fail_total": sum(h["fail_count"] for h in hosts.values()),
+        }
+
+    def diff(
+        self,
+        url: str,
+        checks: Sequence[str] | None = None,
+        group: str | None = None,
+        max_workers: int | None = None,
+    ) -> dict[str, Any]:
+        """Fresh run vs last disk-cached snapshot; reports per-check deltas."""
+        if not isinstance(self._cache, DiskCache):
+            raise TypeError("diff requires WEB_CHECK_CACHE_DIR (disk cache) to be enabled")
+        target = _normalize_target(url)
+        names = self.resolve_checks(checks=checks, group=group)
+        baselines = {n: self._cache.snapshot(target, n) for n in names}
+        # allow_cache=False forces fresh fetches; successes re-populate the
+        # snapshot store, so the next diff compares against this run.
+        fresh = self.run(target, checks=names, max_workers=max_workers, allow_cache=False)
+        changes: dict[str, Any] = {}
+        unchanged: list[str] = []
+        for r in fresh["results"]:
+            name = r["check"]
+            base = baselines.get(name)
+            if base is None:
+                changes[name] = {"status": "no_baseline"}
+                continue
+            if not r.get("ok"):
+                changes[name] = {"status": "failed", "error": r.get("error")}
+                continue
+            old_payload = base[1] if isinstance(base[1], dict) else {}
+            if old_payload.get("data") == r.get("data"):
+                unchanged.append(name)
+                continue
+            changes[name] = {"status": "changed", **_diff_payload(old_payload.get("data"), r.get("data"))}
+        return {
+            "url": target,
+            "checks": names,
+            "changes": changes,
+            "unchanged": unchanged,
+            "summary": {
+                "changed": sum(1 for c in changes.values() if c["status"] == "changed"),
+                "no_baseline": sum(1 for c in changes.values() if c["status"] == "no_baseline"),
+                "failed": sum(1 for c in changes.values() if c["status"] == "failed"),
+                "unchanged": len(unchanged),
+            },
         }
 
     def health(self) -> dict[str, Any]:

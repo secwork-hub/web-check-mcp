@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 import re
+import threading
 from typing import Any
 from urllib.parse import urlparse
 
@@ -137,7 +138,7 @@ TOOL_DEFS: list[dict[str, Any]] = [
         {
             "group": {
                 "type": "string",
-                "description": "Optional preset: quick|security|server|quality|heavy|all",
+                "description": "Optional preset: quick|security|server|quality|heavy|redops-seed|all",
             }
         },
         required=[],
@@ -161,7 +162,57 @@ TOOL_DEFS: list[dict[str, Any]] = [
             },
             "group": {
                 "type": "string",
-                "description": "Preset group if checks omitted: quick|security|server|quality|heavy|all",
+                "description": "Preset group if checks omitted: quick|security|server|quality|heavy|redops-seed|all",
+                "default": "quick",
+            },
+            "base_url": _BASE_PROP,
+            "timeout": _TIMEOUT_PROP,
+            "max_workers": {"type": "integer", "default": 6},
+            "max_chars": _MAX_CHARS_PROP,
+        },
+        required=["url"],
+    ),
+    _tool(
+        "webcheck_run_many",
+        "Run the same checks across multiple hosts (sequential hosts, shared rate limiter/cache). "
+        "Returns a per-host rollup only; detailed results stay in the cache for follow-up webcheck_run calls.",
+        {
+            "urls": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Target URLs/domains (max 50, duplicates deduped)",
+            },
+            "checks": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Explicit check names. Overrides group.",
+            },
+            "group": {
+                "type": "string",
+                "description": "Preset group if checks omitted: quick|security|server|quality|heavy|redops-seed|all",
+                "default": "quick",
+            },
+            "base_url": _BASE_PROP,
+            "timeout": _TIMEOUT_PROP,
+            "max_workers": {"type": "integer", "default": 6},
+            "max_chars": _MAX_CHARS_PROP,
+        },
+        required=["urls"],
+    ),
+    _tool(
+        "webcheck_diff",
+        "Compare fresh check results for a URL against the last cached snapshot "
+        "(requires WEB_CHECK_CACHE_DIR disk cache). Reports added/removed/changed keys per check.",
+        {
+            "url": _URL_PROP,
+            "checks": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Explicit check names. Overrides group.",
+            },
+            "group": {
+                "type": "string",
+                "description": "Preset group if checks omitted: quick|security|server|quality|heavy|redops-seed|all",
                 "default": "quick",
             },
             "base_url": _BASE_PROP,
@@ -230,6 +281,10 @@ class WebCheckMCPServer:
         self.default_base_url = resolved or os.environ.get("WEB_CHECK_BASE_URL", DEFAULT_BASE_URL)
         self._opener = opener
         self._fallback = fallback
+        # Shared client: cache / circuit breakers / rate limiter / sticky base
+        # must persist across tool calls or they never engage in MCP mode.
+        self._shared_client: WebCheckClient | None = None
+        self._client_lock = threading.Lock()
 
     def tools(self) -> list[dict]:
         """Alias for list_tools() used by tests."""
@@ -250,7 +305,19 @@ class WebCheckMCPServer:
             },
         }
 
+    _OVERRIDES = ("base_url", "timeout", "max_workers", "max_chars")
+
     def _client(self, args: dict[str, Any]) -> WebCheckClient:
+        """Shared client at default params; ephemeral one on per-call overrides."""
+        if not any(args.get(k) for k in self._OVERRIDES):
+            with self._client_lock:
+                if self._shared_client is None:
+                    self._shared_client = WebCheckClient(
+                        base_url=self.default_base_url,
+                        opener=self._opener,
+                        fallback=self._fallback,
+                    )
+                return self._shared_client
         return WebCheckClient(
             base_url=args.get("base_url") or self.default_base_url,
             timeout=int(args.get("timeout") or DEFAULT_TIMEOUT),
@@ -273,6 +340,18 @@ class WebCheckMCPServer:
         try:
             if name == "webcheck_list_checks" and args.get("group"):
                 _validate_group_name(args["group"])
+            elif name == "webcheck_run_many":
+                urls = args.get("urls")
+                if not isinstance(urls, list) or not urls:
+                    raise ValueError("urls must be a non-empty array")
+                if len(urls) > 50:
+                    raise ValueError("urls supports at most 50 hosts per call")
+                for u in urls:
+                    _validate_url(u)
+                if "timeout" in args:
+                    _validate_positive_int(args["timeout"], "timeout", 1, 300)
+                if "max_workers" in args:
+                    _validate_positive_int(args["max_workers"], "max_workers", 1, 100)
             elif name in [
                 "webcheck_ssl",
                 "webcheck_dns",
@@ -280,6 +359,8 @@ class WebCheckMCPServer:
                 "webcheck_whois",
                 "webcheck_security",
                 "webcheck_run",
+                "webcheck_diff",
+                "webcheck_health",
             ]:
                 if "url" in args:
                     _validate_url(args["url"])
@@ -292,11 +373,7 @@ class WebCheckMCPServer:
 
         try:
             if name == "webcheck_list_checks":
-                client = WebCheckClient(
-                    base_url=self.default_base_url,
-                    opener=self._opener,
-                    fallback=self._fallback,
-                )
+                client = self._client(args)
                 group = args.get("group")
                 items = client.list_checks(group=group)
                 text = json.dumps(
@@ -317,6 +394,26 @@ class WebCheckMCPServer:
             if name == "webcheck_run":
                 client = self._client(args)
                 result = client.run(
+                    url=args["url"],
+                    checks=args.get("checks"),
+                    group=args.get("group") or ("quick" if not args.get("checks") else None),
+                    max_workers=args.get("max_workers"),
+                )
+                return [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}]
+
+            if name == "webcheck_run_many":
+                client = self._client(args)
+                result = client.run_many(
+                    urls=args["urls"],
+                    checks=args.get("checks"),
+                    group=args.get("group") or ("quick" if not args.get("checks") else None),
+                    max_workers=args.get("max_workers"),
+                )
+                return [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}]
+
+            if name == "webcheck_diff":
+                client = self._client(args)
+                result = client.diff(
                     url=args["url"],
                     checks=args.get("checks"),
                     group=args.get("group") or ("quick" if not args.get("checks") else None),
