@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   lint:
@@ -130,3 +131,49 @@ jobs:
       - name: Test Docker image
         run: |
           docker run --rm web-check-mcp:test --manifest | python -c "import sys,json; d=json.load(sys.stdin); assert len(d['tools'])==8; print('Docker manifest OK')"
+
+  metrics:
+    name: CI Artifact Metrics
+    runs-on: ubuntu-latest
+    needs: [docker]
+    if: always()
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build measured artifacts
+        id: build
+        shell: bash
+        run: |
+          start_seconds="$(date +%s)"
+          wheel_bytes=""
+          image_bytes=""
+          mkdir -p dist
+
+          if python -m pip wheel --no-deps --wheel-dir dist .; then
+            wheel_path="$(find dist -maxdepth 1 -name '*.whl' -print -quit)"
+            if [ -n "$wheel_path" ]; then
+              wheel_bytes="$(stat --format=%s "$wheel_path")"
+            fi
+          else
+            echo "Wheel metric unavailable: wheel build failed."
+          fi
+
+          if docker build -t web-check-mcp:metrics .; then
+            image_bytes="$(docker image inspect web-check-mcp:metrics --format '{{.Size}}')"
+          else
+            echo "Docker metric unavailable: image build failed."
+          fi
+
+          end_seconds="$(date +%s)"
+          printf 'wheel_bytes=%s\n' "$wheel_bytes" >> "$GITHUB_OUTPUT"
+          printf 'image_bytes=%s\n' "$image_bytes" >> "$GITHUB_OUTPUT"
+          printf 'build_seconds=%s\n' "$((end_seconds - start_seconds))" >> "$GITHUB_OUTPUT"
+
+      - name: Publish artifact metrics summary
+        if: always()
+        run: |
+          python scripts/ci_metrics.py \
+            --wheel-bytes "${{ steps.build.outputs.wheel_bytes }}" \
+            --image-bytes "${{ steps.build.outputs.image_bytes }}" \
+            --build-seconds "${{ steps.build.outputs.build_seconds }}" \
+            >> "$GITHUB_STEP_SUMMARY"
