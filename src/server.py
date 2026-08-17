@@ -128,8 +128,10 @@ _BASE_PROP = {
 _TIMEOUT_PROP = {"type": "integer", "description": "Per-request timeout seconds", "default": DEFAULT_TIMEOUT}
 _MAX_CHARS_PROP = {
     "type": "integer",
-    "description": "Truncate each check payload to this many JSON chars",
+    "description": "Truncate each check payload to this many JSON chars (500-1000000)",
     "default": DEFAULT_MAX_CHARS,
+    "minimum": 500,
+    "maximum": 1_000_000,
 }
 
 TOOL_DEFS: list[dict[str, Any]] = [
@@ -146,7 +148,9 @@ TOOL_DEFS: list[dict[str, Any]] = [
     ),
     _tool(
         "webcheck_health",
-        "Probe whether the configured Web Check API base URL is reachable.",
+        "Probe whether the configured Web Check API base URL is reachable. "
+        "If recent calls hit 429/403/503, circuit breakers may be open for up to 60s; "
+        "check the `circuit_breakers` field before concluding the API is down.",
         {"base_url": _BASE_PROP, "timeout": _TIMEOUT_PROP},
         required=[],
     ),
@@ -525,6 +529,11 @@ def _cli(argv: list[str] | None = None) -> int:
     p_one.add_argument("url")
 
     args = parser.parse_args(argv)
+
+    # CLI parity with the MCP validation (kept lax on purpose: direct client
+    # users may want tiny caps for debugging, but 0/negative is a bug).
+    if args.max_chars < 1:
+        parser.error("--max-chars must be a positive integer")
 
     if args.stdio:
         _run_stdio()

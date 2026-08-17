@@ -1,7 +1,7 @@
 ---
 name: web-check-mcp
 description: Use when recon of a domain/URL is needed — SSL, DNS, headers, WHOIS, WAF, tech stack, ports via web-check-mcp (31 checks, 10 MCP tools, zero pip deps).
-version: 0.4.1
+version: 0.4.2
 metadata:
   hermes:
     tags: [security, osint, mcp, web-check, recon]
@@ -137,6 +137,7 @@ export WEB_CHECK_BASE_URL=http://127.0.0.1:3000/api
 - **Import path** — library import is `from src.client import WebCheckClient` (package layout smell; works on PyPI 0.2.0).
 - **No API key** — public mirrors are best-effort; heavy/production load → self-host upstream.
 - **Rate limits** — batch domains slowly; don't fan out `all`/`heavy` across many hosts in parallel sessions.
+- **Breaker cooldown ≠ outage** — after ~5 blocking responses (429/403/503/challenge) per base, circuit breakers open for up to 60 s and ALL `webcheck_*` tools fail fast with "circuit breakers open" (including `webcheck_health`, which then reports `reachable: false`). Check the `circuit_breakers` field in health output; wait ~60 s and retry (or self-host), don't conclude the API is down.
 
 ## Verification
 

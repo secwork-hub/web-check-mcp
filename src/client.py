@@ -234,7 +234,7 @@ def truncate_payload(data: Any, max_chars: int = DEFAULT_MAX_CHARS) -> Any:
             enc = json.dumps(item, ensure_ascii=False, default=str)
             if size + len(enc) > max_chars and kept:
                 break
-            kept.append(truncate_payload(item, max_chars // 4))
+            kept.append(truncate_payload(item, max(1, max_chars // 4)))
             size += len(enc) + 1
         return {
             "_truncated": True,
@@ -424,16 +424,22 @@ class ResultCache:
         self.misses = 0
         self._lock = threading.Lock()
 
-    def _make_key(self, url: str, check: str) -> str:
-        """Create cache key from URL and check name."""
-        return hashlib.sha256(f"{url}:{check}".encode()).hexdigest()
+    def _make_key(self, url: str, check: str, max_chars: int = 0) -> str:
+        """Create cache key from URL, check name and truncation cap.
 
-    def get(self, url: str, check: str) -> dict[str, Any] | None:
+        max_chars is part of the key because the cache stores already-truncated
+        payloads; keying by url:check alone lets a small-cap call serve its
+        shrunken result to a later large-cap caller.
+        """
+        raw = f"{url}:{check}:{max_chars}" if max_chars > 0 else f"{url}:{check}"
+        return hashlib.sha256(raw.encode()).hexdigest()
+
+    def get(self, url: str, check: str, max_chars: int = 0) -> dict[str, Any] | None:
         """Get cached result if valid, else None."""
         if self.ttl <= 0:
             return None
 
-        key = self._make_key(url, check)
+        key = self._make_key(url, check, max_chars)
         with self._lock:
             if key in self._cache:
                 timestamp, data = self._cache[key]
@@ -447,12 +453,12 @@ class ResultCache:
             self.misses += 1
         return None
 
-    def set(self, url: str, check: str, data: dict[str, Any]) -> None:
+    def set(self, url: str, check: str, data: dict[str, Any], max_chars: int = 0) -> None:
         """Cache result with current timestamp."""
         if self.ttl <= 0:
             return
 
-        key = self._make_key(url, check)
+        key = self._make_key(url, check, max_chars)
         with self._lock:
             self._cache[key] = (time.time(), data)
 
@@ -499,19 +505,20 @@ class DiskCache:
         self._conn.commit()
 
     @staticmethod
-    def _make_key(url: str, check: str) -> str:
-        return hashlib.sha256(f"{url}:{check}".encode()).hexdigest()
+    def _make_key(url: str, check: str, max_chars: int = 0) -> str:
+        raw = f"{url}:{check}:{max_chars}" if max_chars > 0 else f"{url}:{check}"
+        return hashlib.sha256(raw.encode()).hexdigest()
 
-    def _row(self, url: str, check: str):
-        key = self._make_key(url, check)
+    def _row(self, url: str, check: str, max_chars: int = 0):
+        key = self._make_key(url, check, max_chars)
         with self._lock:
             return self._conn.execute("SELECT data, fetched_at FROM cache WHERE key = ?", (key,)).fetchone()
 
-    def get(self, url: str, check: str) -> dict[str, Any] | None:
+    def get(self, url: str, check: str, max_chars: int = 0) -> dict[str, Any] | None:
         """Get cached result if fresh, else None."""
         if self.ttl <= 0:
             return None
-        row = self._row(url, check)
+        row = self._row(url, check, max_chars)
         with self._lock:
             if row is not None and time.time() - row[1] < self.ttl:
                 self.hits += 1
@@ -519,15 +526,15 @@ class DiskCache:
             self.misses += 1
         return None
 
-    def snapshot(self, url: str, check: str) -> tuple[float, dict[str, Any]] | None:
+    def snapshot(self, url: str, check: str, max_chars: int = 0) -> tuple[float, dict[str, Any]] | None:
         """Last stored row ignoring TTL -> (fetched_at, data) or None."""
-        row = self._row(url, check)
+        row = self._row(url, check, max_chars)
         if row is None:
             return None
         return row[1], json.loads(row[0])
 
-    def set(self, url: str, check: str, data: dict[str, Any]) -> None:
-        key = self._make_key(url, check)
+    def set(self, url: str, check: str, data: dict[str, Any], max_chars: int = 0) -> None:
+        key = self._make_key(url, check, max_chars)
         payload = json.dumps(data, ensure_ascii=False, default=str)
         with self._lock:
             self._conn.execute(
@@ -768,7 +775,7 @@ class WebCheckClient:
         # Check cache first (never mutate the stored dict — the cache entry
         # doubles as the webcheck_diff snapshot baseline)
         if allow_cache:
-            cached = self._cache.get(target, name)
+            cached = self._cache.get(target, name, self.max_chars)
             if cached is not None:
                 return {**cached, "cached": True}
 
@@ -849,7 +856,7 @@ class WebCheckClient:
             break  # definitive non-blocking answer (4xx / 5xx)
         # Cache successful results
         if last.get("ok"):
-            self._cache.set(target, name, last)
+            self._cache.set(target, name, last, self.max_chars)
         return last
 
     def run(
@@ -859,29 +866,37 @@ class WebCheckClient:
         group: str | None = None,
         max_workers: int | None = None,
         allow_cache: bool = True,
+        timeout_override: int | None = None,
     ) -> dict[str, Any]:
         target = _normalize_target(url)
         names = self.resolve_checks(checks=checks, group=group)
         workers = max(1, max_workers or self.max_workers)
         results: dict[str, dict[str, Any]] = {}
-
-        if len(names) == 1:
-            results[names[0]] = self.check_one(names[0], target, allow_cache)
-        else:
-            with ThreadPoolExecutor(max_workers=min(workers, len(names))) as pool:
-                futs = {pool.submit(self.check_one, n, target, allow_cache): n for n in names}
-                for fut in as_completed(futs):
-                    name = futs[fut]
-                    try:
-                        results[name] = fut.result()
-                    except Exception as e:
-                        results[name] = {
-                            "check": name,
-                            "ok": False,
-                            "status": 0,
-                            "error": str(e),
-                            "data": None,
-                        }
+        # run_many clamps this to the remaining wallclock budget so one slow
+        # host can't block the stdio loop far past budget_seconds.
+        prev_timeout = self.timeout
+        if timeout_override is not None:
+            self.timeout = max(1, int(timeout_override))
+        try:
+            if len(names) == 1:
+                results[names[0]] = self.check_one(names[0], target, allow_cache)
+            else:
+                with ThreadPoolExecutor(max_workers=min(workers, len(names))) as pool:
+                    futs = {pool.submit(self.check_one, n, target, allow_cache): n for n in names}
+                    for fut in as_completed(futs):
+                        name = futs[fut]
+                        try:
+                            results[name] = fut.result()
+                        except Exception as e:
+                            results[name] = {
+                                "check": name,
+                                "ok": False,
+                                "status": 0,
+                                "error": str(e),
+                                "data": None,
+                            }
+        finally:
+            self.timeout = prev_timeout
 
         ordered = [results[n] for n in names if n in results]
         ok_count = sum(1 for r in ordered if r.get("ok"))
@@ -926,7 +941,17 @@ class WebCheckClient:
             if i > 0 and time.monotonic() >= deadline:
                 remaining = seen[i:]
                 break
-            out = self.run(target, checks=checks, group=group, max_workers=max_workers)
+            # Clamp this host's per-request timeout to the remaining budget;
+            # the between-host check alone still let one host run 4x timeout
+            # past the deadline.
+            left = deadline - time.monotonic()
+            out = self.run(
+                target,
+                checks=checks,
+                group=group,
+                max_workers=max_workers,
+                timeout_override=max(1, int(min(self.timeout, left))),
+            )
             hosts[target] = {
                 "ok_count": out["ok_count"],
                 "fail_count": out["fail_count"],
@@ -957,7 +982,7 @@ class WebCheckClient:
             raise TypeError(f"diff requires WEB_CHECK_CACHE_DIR (disk cache) to be enabled{detail}")
         target = _normalize_target(url)
         names = self.resolve_checks(checks=checks, group=group)
-        baselines = {n: self._cache.snapshot(target, n) for n in names}
+        baselines = {n: self._cache.snapshot(target, n, self.max_chars) for n in names}
         # allow_cache=False forces fresh fetches; successes re-populate the
         # snapshot store, so the next diff compares against this run.
         fresh = self.run(target, checks=names, max_workers=max_workers, allow_cache=False)

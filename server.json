@@ -3,7 +3,7 @@
   "name": "io.github.ameobius-ai/web-check-mcp",
   "title": "Web Check MCP",
   "description": "Agent wrapper for Lissy93 Web Check — 31 OSINT checks as MCP tools + CLI. Zero pip deps, multi-base failover, parallel fan-out.",
-  "version": "0.4.1",
+  "version": "0.3.0",
   "repository": {
     "url": "https://github.com/ameobius-ai/web-check-mcp",
     "source": "github"
@@ -74,7 +74,7 @@
         },
         {
           "name": "WEB_CHECK_CACHE_DIR",
-          "description": "Opt-in directory for a persistent sqlite result cache (survives restarts; required by webcheck_diff).",
+          "description": "Opt-in directory for a persistent sqlite result cache (survives restarts; required by webcheck_diff, which ships in 0.4.0+ — not yet published to PyPI).",
           "isRequired": false,
           "format": "string",
           "isSecret": false

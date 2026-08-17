@@ -131,7 +131,7 @@ class TestDiff:
         out = client.diff("example.com", checks=["dns"])
         assert out["unchanged"] == ["dns"]
         # snapshot baseline must not carry the transient "cached" marker
-        _at, row = client._cache.snapshot("https://example.com", "dns")
+        _at, row = client._cache.snapshot("https://example.com", "dns", client.max_chars)
         assert "cached" not in row
 
     def test_mcp_tool_error_without_disk_cache(self):

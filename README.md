@@ -136,7 +136,7 @@ Official registry metadata lives in [`server.json`](./server.json) (`io.github.a
 | `webcheck_list_checks` | Catalog of endpoints / groups |
 | `webcheck_health` | Probe API base reachability |
 | `webcheck_run` | Parallel multi-check (default group=`quick`) |
-| `webcheck_run_many` | Same checks across up to 50 hosts; per-host rollup |
+| `webcheck_run_many` | Same checks across up to 50 hosts; per-host rollup under a wallclock budget (`budget_seconds`, default 60) — unfinished hosts returned as `remaining` |
 | `webcheck_diff` | Fresh run vs last disk-cached snapshot (needs `WEB_CHECK_CACHE_DIR`) |
 | `webcheck_ssl` | Certificate chain |
 | `webcheck_dns` | DNS records |
@@ -156,7 +156,7 @@ All network paths mocked — no live API required for CI.
 
 ## Production Readiness Features (v0.4.0)
 
-> These features are available on `main` (tagged `v0.4.0` / `v0.4.1`). The latest published package remains v0.3.0; PyPI publication and MCP Registry listing are tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45).
+> These features are available on `main` (tagged `v0.4.0` / `v0.4.1` / `v0.4.2`). The latest published package remains v0.3.0; PyPI publication and MCP Registry listing are tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45).
 
 ### Reliability
 

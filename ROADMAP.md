@@ -17,8 +17,8 @@
 | Surface | Current state | Notes |
 |---|---|---|
 | PyPI | `0.3.0` | Latest *published* package; 0.4.x tagged on GitHub, publication pending |
-| `main` | `0.4.1` | v0.4.0 features + review-fix round v0.4.1 available from source |
-| GitHub tags and releases | `v0.4.0` / `v0.4.1` | Cut from source; PyPI publication tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45) |
+| `main` | `0.4.2` | v0.4.0 features + review-fix rounds v0.4.1/v0.4.2 available from source |
+| GitHub tags and releases | `v0.4.0` / `v0.4.1` / `v0.4.2` | Cut from source; PyPI publication tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45) |
 | Official MCP Registry | Not published | Namespace migration and publishing are tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45) |
 
 > Features on `main` are not assumed to be available from PyPI until a release is published.
@@ -40,7 +40,15 @@
 
 ---
 
-## v0.4.0 / v0.4.1 — Tagged on GitHub (PyPI publication pending)
+## v0.4.0 / v0.4.1 / v0.4.2 — Tagged on GitHub (PyPI publication pending)
+
+### v0.4.2 — Post-release review-fix round (2026-08-17)
+
+- [x] Cache key includes `max_chars` (small-cap override calls no longer pollute the shared cache)
+- [x] `run_many` clamps each host's timeout to the remaining wallclock budget (one slow host can't overshoot the budget minutes past)
+- [x] `truncate_payload` list branch bounded at tiny caps (no `max_chars // 4 == 0` escape hatch)
+- [x] Breaker-cooldown semantics documented where agents look (`webcheck_health` description, SKILL pitfalls)
+- [x] `server.json` declares what registry installs actually deliver (0.3.0), `max_chars` schema gains `minimum`/`maximum`, CLI rejects non-positive `--max-chars`
 
 ### v0.4.1 — Review-fix round (2026-08-17)
 
@@ -72,7 +80,8 @@
 
 - [x] Migrate the MCP namespace from `io.github.AMEOBIUS-space` to `io.github.ameobius-ai` ([#45](https://github.com/ameobius-ai/web-check-mcp/issues/45)) — `server.json` + README `mcp-name` marker
 - [x] Align package and server metadata at `0.4.0` as part of the release change
-- [ ] Publish the package, create a `v0.4.0` tag/GitHub Release and submit to the official MCP Registry after the new marker is present in the published README
+- [x] Create the `v0.4.0` tag/GitHub Release once the marker is present in the README
+- [ ] Publish the package and submit to the official MCP Registry after the new marker is present in the published README ([#45](https://github.com/ameobius-ai/web-check-mcp/issues/45))
 
 ### Candidate Follow-ups
 

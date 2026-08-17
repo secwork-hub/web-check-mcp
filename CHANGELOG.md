@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-08-17
+
+Post-release review-fix round over v0.4.1.
+
+### Fixed
+
+- Cache key now includes `max_chars`: a per-call override with a small cap
+  cached its truncated payload under the bare `url:check` key, and later
+  default-cap calls served that shrunken result for up to the TTL
+- `webcheck_run_many` clamps each host's per-request timeout to the
+  remaining wallclock budget — the between-host check alone still let one
+  slow host overshoot `budget_seconds` by up to 4× the timeout
+- `truncate_payload` list branch no longer passes `max_chars // 4 == 0`
+  into recursion (the `<= 0` guard then returned items untruncated); CLI
+  `--max-chars` rejects non-positive values
+
+### Changed
+
+- `webcheck_health` description and SKILL pitfalls document breaker
+  cooldown: after ~5 blocking responses per base all `webcheck_*` tools
+  fail fast for up to 60 s — that is throttling, not an outage
+- `_MAX_CHARS_PROP` schema exposes `minimum: 500` / `maximum: 1000000`
+  so schema-driven clients see the range before runtime
+- `server.json` top-level `version` aligned to 0.3.0 — the version MCP
+  Registry installs actually deliver until PyPI 0.4.x is published (#45)
+- Rate-limit result rows carry `data: null` and skip base failover
+  (a local throttle starvation is shared across bases; retrying elsewhere
+  re-starves the same limiter)
+
 ## [0.4.1] - 2026-08-17
 
 Review-fix round over v0.4.0 (3-perspective code review findings).
@@ -179,6 +208,7 @@ Review-fix round over v0.4.0 (3-perspective code review findings).
 - Initial client implementation
 
 [Unreleased]: https://github.com/ameobius-ai/web-check-mcp/commits/main
+[0.4.2]: https://github.com/ameobius-ai/web-check-mcp/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/ameobius-ai/web-check-mcp/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/ameobius-ai/web-check-mcp/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ameobius-ai/web-check-mcp/compare/v0.2.0...v0.3.0
