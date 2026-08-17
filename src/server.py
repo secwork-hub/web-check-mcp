@@ -25,6 +25,7 @@ from .client import (
     CHECKS,
     DEFAULT_BASE_URL,
     DEFAULT_MAX_CHARS,
+    DEFAULT_MAX_WORKERS,
     DEFAULT_TIMEOUT,
     WebCheckClient,
 )
@@ -175,7 +176,9 @@ TOOL_DEFS: list[dict[str, Any]] = [
     _tool(
         "webcheck_run_many",
         "Run the same checks across multiple hosts (sequential hosts, shared rate limiter/cache). "
-        "Returns a per-host rollup only; detailed results stay in the cache for follow-up webcheck_run calls.",
+        "Runs under a wallclock budget (budget_seconds); when it runs out, returns a partial "
+        "per-host rollup plus `remaining` hosts for a follow-up call. Detailed results stay in "
+        "the cache for follow-up webcheck_run calls.",
         {
             "urls": {
                 "type": "array",
@@ -196,6 +199,11 @@ TOOL_DEFS: list[dict[str, Any]] = [
             "timeout": _TIMEOUT_PROP,
             "max_workers": {"type": "integer", "default": 6},
             "max_chars": _MAX_CHARS_PROP,
+            "budget_seconds": {
+                "type": "integer",
+                "description": "Wallclock budget for the whole batch (10-600)",
+                "default": 60,
+            },
         },
         required=["urls"],
     ),
@@ -308,23 +316,31 @@ class WebCheckMCPServer:
     _OVERRIDES = ("base_url", "timeout", "max_workers", "max_chars")
 
     def _client(self, args: dict[str, Any]) -> WebCheckClient:
-        """Shared client at default params; ephemeral one on per-call overrides."""
+        """Shared client at default params; ephemeral one on per-call overrides.
+
+        Ephemeral clients share the shared client's rate limiter, cache and
+        circuit breakers so per-call overrides can't bypass the throttle.
+        """
+        with self._client_lock:
+            if self._shared_client is None:
+                self._shared_client = WebCheckClient(
+                    base_url=self.default_base_url,
+                    opener=self._opener,
+                    fallback=self._fallback,
+                )
+            shared = self._shared_client
         if not any(args.get(k) for k in self._OVERRIDES):
-            with self._client_lock:
-                if self._shared_client is None:
-                    self._shared_client = WebCheckClient(
-                        base_url=self.default_base_url,
-                        opener=self._opener,
-                        fallback=self._fallback,
-                    )
-                return self._shared_client
+            return shared
         return WebCheckClient(
             base_url=args.get("base_url") or self.default_base_url,
             timeout=int(args.get("timeout") or DEFAULT_TIMEOUT),
-            max_workers=int(args.get("max_workers") or 6),
+            max_workers=int(args.get("max_workers") or DEFAULT_MAX_WORKERS),
             max_chars=int(args.get("max_chars") or DEFAULT_MAX_CHARS),
             opener=self._opener,
             fallback=self._fallback,
+            rate_limiter=shared._rate_limiter,
+            cache=shared._cache,
+            circuit_breakers=shared._circuit_breakers,
         )
 
     def handle_tool_call(self, name: str, args: dict[str, Any]) -> str:
@@ -352,6 +368,10 @@ class WebCheckMCPServer:
                     _validate_positive_int(args["timeout"], "timeout", 1, 300)
                 if "max_workers" in args:
                     _validate_positive_int(args["max_workers"], "max_workers", 1, 100)
+                if "max_chars" in args:
+                    _validate_positive_int(args["max_chars"], "max_chars", 500, 1_000_000)
+                if "budget_seconds" in args:
+                    _validate_positive_int(args["budget_seconds"], "budget_seconds", 10, 600)
             elif name in [
                 "webcheck_ssl",
                 "webcheck_dns",
@@ -368,6 +388,8 @@ class WebCheckMCPServer:
                     _validate_positive_int(args["timeout"], "timeout", 1, 300)
                 if "max_workers" in args:
                     _validate_positive_int(args["max_workers"], "max_workers", 1, 100)
+                if "max_chars" in args:
+                    _validate_positive_int(args["max_chars"], "max_chars", 500, 1_000_000)
         except ValueError as e:
             return [{"type": "text", "text": json.dumps({"error": str(e), "tool": name})}]
 
@@ -408,6 +430,7 @@ class WebCheckMCPServer:
                     checks=args.get("checks"),
                     group=args.get("group") or ("quick" if not args.get("checks") else None),
                     max_workers=args.get("max_workers"),
+                    budget_seconds=int(args.get("budget_seconds") or 60),
                 )
                 return [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}]
 

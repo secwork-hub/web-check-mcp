@@ -1,7 +1,7 @@
 ---
 name: web-check-mcp
 description: Use when recon of a domain/URL is needed — SSL, DNS, headers, WHOIS, WAF, tech stack, ports via web-check-mcp (31 checks, 10 MCP tools, zero pip deps).
-version: 0.4.0
+version: 0.4.1
 metadata:
   hermes:
     tags: [security, osint, mcp, web-check, recon]
@@ -13,7 +13,7 @@ metadata:
 Thin agent wrapper around [Lissy93/web-check](https://github.com/Lissy93/web-check): SSL, DNS, headers, WHOIS, firewall, ports, and 25+ more OpenAPI checks — as MCP tools + CLI. Pure Python 3.10+ stdlib.
 
 Repo: https://github.com/ameobius-ai/web-check-mcp  
-PyPI: `pip install web-check-mcp` (0.2.0+)
+PyPI: `pip install web-check-mcp` (0.3.0 published; 0.4.x tagged on GitHub, source-only)
 
 ## When to Use
 
@@ -69,7 +69,7 @@ cp -R skills/security/web-check-mcp ~/.hermes/skills/security/
 3. **Deepen only as needed**:
    - Security bundle → `webcheck_security` or `group: security`
    - Single fact → `webcheck_ssl` / `webcheck_dns` / `webcheck_headers` / `webcheck_whois`
-   - Many hosts, same checks → `webcheck_run_many` (≤50 URLs, per-host rollup)
+   - Many hosts, same checks → `webcheck_run_many` (≤50 URLs, per-host rollup, wallclock budget → `remaining` hosts)
    - "What changed since last time?" → `webcheck_diff` (needs `WEB_CHECK_CACHE_DIR`)
    - Catalog → `webcheck_list_checks` (optional `group`)
 4. **Avoid `heavy` unless asked** — screenshot / ports / traceroute are slow and noisy.
@@ -87,7 +87,7 @@ cp -R skills/security/web-check-mcp ~/.hermes/skills/security/
 | `webcheck_security` | Security preset bundle |
 | `webcheck_headers` | HTTP response headers |
 | `webcheck_whois` | Domain registration / RDAP |
-| `webcheck_run_many` | Same checks across ≤50 hosts, per-host rollup |
+| `webcheck_run_many` | Same checks across ≤50 hosts, per-host rollup (budget → `remaining`) |
 | `webcheck_diff` | Delta vs previous run (disk cache required) |
 
 ### Presets (`group`)

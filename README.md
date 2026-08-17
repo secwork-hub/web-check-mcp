@@ -156,7 +156,7 @@ All network paths mocked — no live API required for CI.
 
 ## Production Readiness Features (v0.4.0)
 
-> These features are available on `main`. The latest published package remains v0.3.0; the v0.4.0 release and MCP Registry publication are tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45).
+> These features are available on `main` (tagged `v0.4.0` / `v0.4.1`). The latest published package remains v0.3.0; PyPI publication and MCP Registry listing are tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45).
 
 ### Reliability
 

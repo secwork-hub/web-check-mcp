@@ -16,9 +16,9 @@
 
 | Surface | Current state | Notes |
 |---|---|---|
-| PyPI and package metadata | `0.3.0` | Latest published package and current `pyproject.toml` / `server.json` version |
-| `main` | Unreleased, target `0.4.0` | Wave 4 and later reliability/CI hardening are available from source |
-| GitHub tags and releases | None | A `v0.4.0` tag and GitHub Release have not been cut |
+| PyPI | `0.3.0` | Latest *published* package; 0.4.x tagged on GitHub, publication pending |
+| `main` | `0.4.1` | v0.4.0 features + review-fix round v0.4.1 available from source |
+| GitHub tags and releases | `v0.4.0` / `v0.4.1` | Cut from source; PyPI publication tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45) |
 | Official MCP Registry | Not published | Namespace migration and publishing are tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45) |
 
 > Features on `main` are not assumed to be available from PyPI until a release is published.
@@ -40,9 +40,19 @@
 
 ---
 
-## Unreleased — Target v0.4.0
+## v0.4.0 / v0.4.1 — Tagged on GitHub (PyPI publication pending)
 
-### Delivered on `main`
+### v0.4.1 — Review-fix round (2026-08-17)
+
+- [x] `truncate_payload` negative-slice clamp + `max_chars` validation
+- [x] `webcheck_run_many` wallclock budget with partial rollup + `remaining`
+- [x] Circuit breakers record blocking failures (403/429/503/status 0)
+- [x] `RateLimitTimeout` is non-retryable (no ~4× block multiplication)
+- [x] Bad env degrades to defaults / in-memory cache instead of bricking the server
+- [x] Byte-exact Content-Length framing (multibyte-safe)
+- [x] Override clients share the process-level limiter/cache/breakers
+
+### Delivered on `main` (v0.4.0)
 
 - [x] **Production-readiness features** — retry, validation, circuit breaker, cache and token-bucket rate limiting ([#26](https://github.com/ameobius-ai/web-check-mcp/issues/26)–[#35](https://github.com/ameobius-ai/web-check-mcp/issues/35))
 - [x] **Wave 4 client correctness** — initialization, validation, fallback and result handling repaired; full suite restored ([#39](https://github.com/ameobius-ai/web-check-mcp/issues/39), [#43](https://github.com/ameobius-ai/web-check-mcp/pull/43))

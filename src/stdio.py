@@ -75,7 +75,19 @@ def iter_messages(stream: TextIO) -> Iterator[tuple[dict[str, Any] | None, str, 
                 length = 0
             if length <= 0:
                 continue
-            body = stream.read(length)
+            # Content-Length counts UTF-8 bytes but TextIO.read() counts
+            # chars; accumulate char-by-char so a multibyte body can't
+            # over-read into the next framed message.
+            # ponytail: O(n) single-char reads, fine for small JSON-RPC
+            # messages; switch to sys.stdin.buffer if payload sizes grow.
+            body = ""
+            nbytes = 0
+            while nbytes < length:
+                ch = stream.read(1)
+                if ch == "":
+                    break
+                body += ch
+                nbytes += len(ch.encode("utf-8"))
             if body == "":
                 return
             try:

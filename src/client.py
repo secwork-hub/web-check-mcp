@@ -23,6 +23,10 @@ from functools import wraps
 from typing import Any
 
 
+class RateLimitTimeout(Exception):
+    """Local rate limiter timed out; retrying would just re-starve it."""
+
+
 def _with_retry(max_retries=None):
     """Retry transient failures (5xx, connection errors) with exponential backoff.
 
@@ -47,6 +51,8 @@ def _with_retry(max_retries=None):
                         time.sleep(delay)
                         continue
                     return status, data, err
+                except RateLimitTimeout:
+                    raise  # local throttle starvation is not transient
                 except Exception as e:
                     last_error = e
                     if attempt < retries:
@@ -216,7 +222,7 @@ def truncate_payload(data: Any, max_chars: int = DEFAULT_MAX_CHARS) -> Any:
                 "_truncated": True,
                 "_original_chars": len(raw),
                 "_max_chars": max_chars,
-                "preview": raw[: max_chars - 120] + "…",
+                "preview": raw[: max(0, max_chars - 120)] + "…",
             }
         out["_truncated"] = True
         out["_original_chars"] = len(raw)
@@ -239,8 +245,8 @@ def truncate_payload(data: Any, max_chars: int = DEFAULT_MAX_CHARS) -> Any:
     if isinstance(data, str):
         if len(data) <= max_chars:
             return data
-        return data[: max_chars - 20] + "…[truncated]"
-    return {"_truncated": True, "preview": raw[: max_chars - 40] + "…"}
+        return data[: max(0, max_chars - 20)] + "…[truncated]"
+    return {"_truncated": True, "preview": raw[: max(0, max_chars - 40)] + "…"}
 
 
 class CircuitBreaker:
@@ -579,6 +585,9 @@ class WebCheckClient:
         verify_ssl: bool = True,
         opener: Callable[..., Any] | None = None,
         fallback: bool | None = None,
+        rate_limiter: RateLimiter | None = None,
+        cache: ResultCache | DiskCache | None = None,
+        circuit_breakers: dict[str, CircuitBreaker] | None = None,
     ):
         self.base_url = _normalize_base(base_url)
         self.timeout = timeout
@@ -595,16 +604,35 @@ class WebCheckClient:
         # tests and operators can tune them without re-importing the module.
         # WEB_CHECK_CACHE_DIR (opt-in) swaps the in-memory cache for a sqlite
         # one so snapshots survive MCP process restarts (webcheck_diff needs it).
-        cache_ttl = int(os.environ.get("WEB_CHECK_CACHE_TTL", "300"))
-        cache_dir = os.environ.get("WEB_CHECK_CACHE_DIR", "")
-        if cache_dir:
-            self._cache: ResultCache | DiskCache = DiskCache(cache_dir, ttl_seconds=cache_ttl)
+        # Shared state may be injected so per-call override clients can't
+        # bypass the process-level throttle/cache. Bad env degrades to
+        # defaults instead of bricking every tool call.
+        self._cache_init_error: str | None = None
+        if cache is not None:
+            self._cache: ResultCache | DiskCache = cache
         else:
-            self._cache = ResultCache(ttl_seconds=cache_ttl)
-        self._circuit_breakers: dict[str, CircuitBreaker] = {}
-        self._rate_limiter = RateLimiter(
-            tokens_per_second=float(os.environ.get("WEB_CHECK_RATE_LIMIT", "1.0")),
-        )
+            try:
+                cache_ttl = int(os.environ.get("WEB_CHECK_CACHE_TTL", "300"))
+            except ValueError:
+                cache_ttl = 300
+            cache_dir = os.environ.get("WEB_CHECK_CACHE_DIR", "")
+            if cache_dir:
+                try:
+                    self._cache = DiskCache(cache_dir, ttl_seconds=cache_ttl)
+                except (OSError, sqlite3.Error) as e:
+                    self._cache = ResultCache(ttl_seconds=cache_ttl)
+                    self._cache_init_error = f"WEB_CHECK_CACHE_DIR {cache_dir!r} unusable ({e}); using in-memory cache"
+            else:
+                self._cache = ResultCache(ttl_seconds=cache_ttl)
+        self._circuit_breakers: dict[str, CircuitBreaker] = circuit_breakers if circuit_breakers is not None else {}
+        if rate_limiter is not None:
+            self._rate_limiter = rate_limiter
+        else:
+            try:
+                rate = float(os.environ.get("WEB_CHECK_RATE_LIMIT", "1.0"))
+            except ValueError:
+                rate = 1.0
+            self._rate_limiter = RateLimiter(tokens_per_second=rate if rate > 0 else 1.0)
 
     def list_checks(self, group: str | None = None) -> list[dict[str, str]]:
         if group:
@@ -658,7 +686,7 @@ class WebCheckClient:
     def _http_get(self, url: str) -> tuple[int, Any, str | None]:
         # ponytail: blocking acquire; add Retry-After handling if 429s persist
         if not self._rate_limiter.acquire():
-            return 0, {"error": "rate limit timeout"}, "rate limit timeout"
+            raise RateLimitTimeout("rate limit timeout")
 
         req = urllib.request.Request(
             url,
@@ -776,10 +804,24 @@ class WebCheckClient:
             bases = [self._resolved_base] + [b for b in bases if b != self._resolved_base]
 
         last: dict[str, Any] = {}
-        used_base: str | None = None
         for base in bases:
             endpoint = f"{base}{path}?{qs}"
-            status, data, err = self._http_get(endpoint)
+            try:
+                status, data, err = self._http_get(endpoint)
+            except RateLimitTimeout:
+                # Local throttle starvation: not a remote failure — another
+                # base would just re-starve the same shared limiter.
+                last = {
+                    "check": name,
+                    "group": CHECKS[name]["group"],
+                    "ok": False,
+                    "status": 0,
+                    "endpoint": endpoint,
+                    "base_url": base,
+                    "error": "rate limit timeout",
+                    "data": None,
+                }
+                break
             blocking = self._is_blocking_status(status, data)
             ok = 200 <= status < 300 and err is None and not blocking
             if isinstance(data, dict) and (data.get("error") or data.get("skipped")):
@@ -794,20 +836,17 @@ class WebCheckClient:
                 "error": err or (data.get("error") if isinstance(data, dict) else None),
                 "data": truncate_payload(data, self.max_chars) if data is not None else None,
             }
-            used_base = base
-            if ok or not (blocking or status == 0):
-                # Record circuit breaker state
-                cb = self._circuit_breakers[base]
-                if ok:
-                    cb.record_success()
-                elif status >= 500 or status == 0:
-                    cb.record_failure()
-                # Either succeeded or got a definitive non-blocking answer.
-                if ok:
-                    self._resolved_base = base
+            cb = self._circuit_breakers[base]
+            if ok:
+                cb.record_success()
+                self._resolved_base = base
                 break
-        if used_base and last.get("ok"):
-            self._resolved_base = used_base
+            if blocking or status == 0:
+                cb.record_failure()
+                continue  # base unusable — try the next one
+            if status >= 500:
+                cb.record_failure()
+            break  # definitive non-blocking answer (4xx / 5xx)
         # Cache successful results
         if last.get("ok"):
             self._cache.set(target, name, last)
@@ -864,21 +903,29 @@ class WebCheckClient:
         checks: Sequence[str] | None = None,
         group: str | None = None,
         max_workers: int | None = None,
+        budget_seconds: float = 60.0,
     ) -> dict[str, Any]:
         """Same checks across multiple hosts.
 
         # ponytail: hosts are sequential (checks fan out per host through the
         # shared rate limiter); parallelize hosts if throughput matters.
-        Returns a per-host rollup; full results stay in the cache for
-        follow-up webcheck_run calls.
+        Hosts run under a wallclock budget so the single-threaded stdio loop
+        can't block for minutes; when it runs out, ``remaining`` lists the
+        hosts left for a follow-up call. Returns a per-host rollup; full
+        results stay in the cache for follow-up webcheck_run calls.
         """
         seen: list[str] = []
         for u in urls or []:
             t = _normalize_target(u)
             if t not in seen:
                 seen.append(t)
+        deadline = time.monotonic() + budget_seconds
         hosts: dict[str, Any] = {}
-        for target in seen:
+        remaining: list[str] = []
+        for i, target in enumerate(seen):
+            if i > 0 and time.monotonic() >= deadline:
+                remaining = seen[i:]
+                break
             out = self.run(target, checks=checks, group=group, max_workers=max_workers)
             hosts[target] = {
                 "ok_count": out["ok_count"],
@@ -886,12 +933,16 @@ class WebCheckClient:
                 "resolved_base_url": out.get("resolved_base_url"),
                 "failed_checks": [r["check"] for r in out["results"] if not r.get("ok")],
             }
-        return {
+        result: dict[str, Any] = {
             "urls": seen,
             "hosts": hosts,
             "ok_total": sum(h["ok_count"] for h in hosts.values()),
             "fail_total": sum(h["fail_count"] for h in hosts.values()),
         }
+        if remaining:
+            result["remaining"] = remaining
+            result["budget_seconds"] = budget_seconds
+        return result
 
     def diff(
         self,
@@ -902,7 +953,8 @@ class WebCheckClient:
     ) -> dict[str, Any]:
         """Fresh run vs last disk-cached snapshot; reports per-check deltas."""
         if not isinstance(self._cache, DiskCache):
-            raise TypeError("diff requires WEB_CHECK_CACHE_DIR (disk cache) to be enabled")
+            detail = f": {self._cache_init_error}" if self._cache_init_error else ""
+            raise TypeError(f"diff requires WEB_CHECK_CACHE_DIR (disk cache) to be enabled{detail}")
         target = _normalize_target(url)
         names = self.resolve_checks(checks=checks, group=group)
         baselines = {n: self._cache.snapshot(target, n) for n in names}
@@ -954,6 +1006,9 @@ class WebCheckClient:
             "public_bases": PUBLIC_BASE_URLS,
             "cache_stats": self._cache.stats(),
             "rate_limit_stats": self._rate_limiter.stats(),
+            "circuit_breakers": {
+                base: {"state": cb.state, "failures": cb._failure_count} for base, cb in self._circuit_breakers.items()
+            },
             "hint": (
                 "Public web-check.xyz (Vercel) may 429 datacenter IPs; "
                 "Netlify mirror web-check.as93.net is more open. "
@@ -965,4 +1020,6 @@ class WebCheckClient:
         # consumers see a clean payload instead of "error": null.
         if probe.get("error"):
             report["error"] = probe["error"]
+        if self._cache_init_error:
+            report["cache_init_error"] = self._cache_init_error
         return report

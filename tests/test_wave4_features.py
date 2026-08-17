@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.client import (
     CircuitBreaker,
     RateLimiter,
+    RateLimitTimeout,
     ResultCache,
     WebCheckClient,
 )
@@ -444,12 +445,11 @@ class TestRateLimiter:
         limiter.acquire.return_value = False
         client._rate_limiter = limiter
 
-        with patch.object(time, "sleep"):
-            status, data, err = client._http_get("https://test.com/api/status?url=x")
+        # v0.4.1 contract: throttle starvation raises (non-retryable) instead
+        # of returning status 0, which _with_retry would multiply ~4x.
+        with patch.object(time, "sleep"), pytest.raises(RateLimitTimeout):
+            client._http_get("https://test.com/api/status?url=x")
 
-        assert status == 0
-        assert data == {"error": "rate limit timeout"}
-        assert err == "rate limit timeout"
         assert opener.call_count == 0  # never reached the network
 
     def test_cache_hit_does_not_consume_another_token(self):

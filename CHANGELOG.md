@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-08-17
+
+Review-fix round over v0.4.0 (3-perspective code review findings).
+
+### Fixed
+
+- `truncate_payload` negative slice: `max_chars` below the slice offsets made
+  output larger than the cap; all three branches now clamp with `max(0, …)`
+  and the server validates `max_chars` (500–1,000,000)
+- `webcheck_run_many` runs under a wallclock budget (`budget_seconds`,
+  default 60, 10–600) and returns a partial rollup + `remaining` hosts,
+  instead of blocking the single-threaded stdio loop for minutes
+- Circuit breakers now record blocking failures (403/429/503/challenge,
+  status 0) — previously `record_failure()` was unreachable for exactly the
+  failure modes the breaker exists for
+- Rate-limiter timeout raises `RateLimitTimeout` (non-retryable) instead of
+  returning status 0, which `_with_retry` multiplied ~4× (up to ~127 s/check)
+- Bad env config no longer bricks every tool call: unparsable
+  `WEB_CHECK_RATE_LIMIT`/`WEB_CHECK_CACHE_TTL` fall back to defaults, an
+  unusable `WEB_CHECK_CACHE_DIR` degrades to the in-memory cache and is
+  surfaced in `webcheck_health` (`cache_init_error`)
+- Content-Length framing reads byte-exact bodies: char-counted `read(n)`
+  desynced the session on any non-ASCII payload
+- Per-call override clients (`base_url`/`timeout`/`max_workers`/`max_chars`)
+  share the shared client's rate limiter, cache and circuit breakers instead
+  of bypassing them; ephemeral `max_workers` default honors
+  `WEB_CHECK_MAX_WORKERS`
+- Docs/metadata aligned with reality: ROADMAP status table, README note,
+  `server.json` PyPI package version pinned to the actually published 0.3.0
+
+### Added
+
+- `webcheck_health` now reports per-base `circuit_breakers` state
+
 ## [0.4.0] - 2026-08-16
 
 > Release tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45).
@@ -145,6 +179,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initial client implementation
 
 [Unreleased]: https://github.com/ameobius-ai/web-check-mcp/commits/main
+[0.4.1]: https://github.com/ameobius-ai/web-check-mcp/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/ameobius-ai/web-check-mcp/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ameobius-ai/web-check-mcp/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ameobius-ai/web-check-mcp/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ameobius-ai/web-check-mcp/releases/tag/v0.1.0

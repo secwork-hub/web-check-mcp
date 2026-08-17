@@ -1,6 +1,6 @@
 """web-check-mcp — agent wrapper for Lissy93 Web Check OpenAPI."""
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 
 from .client import CHECK_GROUPS, CHECKS, WebCheckClient
 
