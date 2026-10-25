@@ -1,6 +1,24 @@
+![web-check-mcp — Web checks. Agent-ready output.](assets/brand/readme-cover.svg)
+
 # Web Check MCP
 
 <!-- mcp-name: io.github.ameobius-ai/web-check-mcp -->
+
+**Web checks. Agent-ready output.**
+
+> Agent wrapper for [Lissy93/web-check](https://github.com/Lissy93/web-check) — 31 OSINT checks as MCP tools + CLI.
+
+[Quick Start](#quick-start) · [MCP config](#mcp-client-config) · [Tool reference](#tool-reference) · [Self-hosting](#self-host-optional)
+
+**Scope:** this wrapper depends on upstream Web Check and target availability;
+it is not an independent scanner or a security certification. Use only within
+an authorized scope. Public endpoints may rate-limit or challenge requests.
+
+**Checks:** run `python3 -m pytest tests/ -m "not integration"`; see [CONTRIBUTING.md](CONTRIBUTING.md).
+Select the offline test suite; do not run live API checks for branding QA.
+
+<details>
+<summary>Package and tooling badges</summary>
 
 [![PyPI](https://img.shields.io/pypi/v/web-check-mcp)](https://pypi.org/project/web-check-mcp/)
 [![Python](https://img.shields.io/pypi/pyversions/web-check-mcp)](https://pypi.org/project/web-check-mcp/)
@@ -12,7 +30,9 @@
 [![Imports: isort](https://img.shields.io/badge/%20imports-isort-%231674b1)](https://pycqa.github.io/isort/)
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://github.com/pre-commit/pre-commit)
 
-> Agent wrapper for [Lissy93/web-check](https://github.com/Lissy93/web-check) — 31 OSINT checks as MCP tools + CLI.
+</details>
+
+## Project context
 
 Gap verified 2026-07-25: no public MCP/SDK/Hermes skill existed for this API. This package fills it.
 
