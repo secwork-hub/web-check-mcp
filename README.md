@@ -80,17 +80,67 @@ Upstream Go rewrite [`xray-web/web-check-api`](https://github.com/xray-web/web-c
 
 ## Quick Start
 
+### Install from a checkout
+
+Use **Python 3.10+**. The runtime uses only the standard library; no Web Check
+service or API credentials are needed for the offline first run below. These
+commands use a POSIX shell:
+
 ```bash
-# from repo root
-pip install -e .
-# or: python3 -m pip install web-check-mcp
+git clone https://gitlab.com/ameobius-ai/web-check-mcp.git
+cd web-check-mcp
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install .
+```
 
-# Manifest
-python3 -m src.server --manifest
+Installation may fetch the build tooling declared in [pyproject.toml](pyproject.toml);
+that download is separate from the offline runtime check. The published-package
+alternative is `python3 -m pip install web-check-mcp`, but a published version may
+differ from this checkout; see the existing [release-status note](#production-readiness-features-v040).
 
-# List checks
-python3 -m src.server list --group quick
+### First run — local metadata only
 
+With the virtual environment active, copy this whole block. Its subshell clears
+wrapper settings **only for this run**, so an inherited cache directory is not
+opened and a configured private base URL is not printed:
+
+```bash
+(
+    set -eu
+    unset WEB_CHECK_BASE_URL WEB_CHECK_TIMEOUT WEB_CHECK_MAX_CHARS WEB_CHECK_MAX_WORKERS
+    unset WEB_CHECK_CACHE_DIR WEB_CHECK_CACHE_TTL WEB_CHECK_RATE_LIMIT
+    web-check-mcp --manifest
+    web-check-mcp list --group quick
+)
+```
+
+Both commands exit `0` and print JSON. Expected selected fields/results for this
+checkout:
+
+- Manifest: `server.name` is `web-check-mcp`, `server.version` is `0.4.2`,
+  `tools` contains **10 tools**, and `config.check_count` is `31`.
+- Quick catalog: **6 records**, named `get-ip`, `status`, `headers`, `dns`, `ssl`
+  and `redirects`. Each record describes a check (`name`, `path`, `group`,
+  `summary`, `param`); listing `ssl` does **not** run an SSL check.
+
+This validates the installed wrapper and its local catalog, **not** Web Check,
+provider or target availability, successful scanning, or security certification.
+No request, DNS lookup or listener is needed. With the cache setting unset,
+these metadata commands create no cache database or fixture to clean up.
+`web-check-mcp --help` is another local next step; for fake-response tests and
+static checks, use the existing [offline contribution workflow](CONTRIBUTING.md#running-tests).
+
+### Live API and MCP commands — separate from the first run
+
+The original commands below are a separate operational path: `health`, `run` and
+`check` can contact upstream APIs/targets; `--stdio` starts the MCP transport and
+waits for a client. Example domains are not permission to send requests. The
+existing [library/STDIO demos](examples/README.md) also contain live tool calls;
+`make demo` and unfiltered tests are **not** offline shortcuts. Use the offline
+selection in [Tests](#tests) instead.
+
+```bash
 # Health probe
 python3 -m src.server health
 
