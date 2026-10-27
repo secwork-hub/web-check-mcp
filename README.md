@@ -169,10 +169,10 @@ Env: `WEB_CHECK_BASE_URL`, `WEB_CHECK_TIMEOUT`, `WEB_CHECK_MAX_WORKERS`, `WEB_CH
 ## Tests
 
 ```bash
-python3 -m pytest tests/ -v
+python3 -m pytest tests/ -v -m "not integration"
 ```
 
-All network paths mocked — no live API required for CI.
+This selects the offline fake-opener/temporary-cache suite. Tests marked `integration` can call live upstream tools and are outside this workflow; see [contribution checks and boundaries](CONTRIBUTING.md#running-tests). No live API is needed for the selected suite.
 
 ## Production Readiness Features (v0.4.0)
 

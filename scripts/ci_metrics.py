@@ -8,7 +8,7 @@ for use in a GitHub Actions job summary and straightforward to unit test.
 from __future__ import annotations
 
 import argparse
-from typing import Iterable
+from collections.abc import Iterable
 
 _UNAVAILABLE = "unavailable"
 _BYTE_UNITS = ("B", "KiB", "MiB", "GiB", "TiB")
