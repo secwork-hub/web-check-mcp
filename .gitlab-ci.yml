@@ -42,6 +42,10 @@ gate:
     - mypy src/ --ignore-missing-imports
     # Run tests with coverage
     - pytest tests/ -v --cov=src --cov-report=term-missing
-    # Manifest smoke test: the server must still expose its 8 tools
+    # Manifest smoke test: the server must still expose its 10 tools.
+    # 10 is the contract the repo's own suite asserts
+    # (tests/test_webcheck.py::test_tool_count, tests/test_integration.py,
+    # tests/test_stdio.py); the GitHub workflow still claims 8, which went
+    # stale when the tool set grew.
     - python -m src.server --manifest > manifest.json
-    - python -c "import json; d=json.load(open('manifest.json')); assert d['server']['name']=='web-check-mcp'; assert len(d['tools'])==8; print('Manifest OK, tools=',len(d['tools']))"
+    - python -c "import json; d=json.load(open('manifest.json')); assert d['server']['name']=='web-check-mcp'; assert len(d['tools'])==10; print('Manifest OK, tools=',len(d['tools']))"
