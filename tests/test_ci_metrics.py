@@ -5,9 +5,8 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
-from pathlib import Path
 import unittest
-
+from pathlib import Path
 
 MODULE_PATH = Path(__file__).parents[1] / "scripts" / "ci_metrics.py"
 SPEC = importlib.util.spec_from_file_location("ci_metrics", MODULE_PATH)
@@ -64,9 +63,7 @@ class TestCIMetrics(unittest.TestCase):
     def test_main_writes_summary(self) -> None:
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            result = ci_metrics.main(
-                ["--wheel-bytes", "1024", "--image-bytes", "2048", "--build-seconds", "3"]
-            )
+            result = ci_metrics.main(["--wheel-bytes", "1024", "--image-bytes", "2048", "--build-seconds", "3"])
 
         self.assertEqual(result, 0)
         self.assertEqual(

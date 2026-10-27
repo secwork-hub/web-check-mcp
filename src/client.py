@@ -522,7 +522,8 @@ class DiskCache:
         with self._lock:
             if row is not None and time.time() - row[1] < self.ttl:
                 self.hits += 1
-                return json.loads(row[0])
+                decoded = json.loads(row[0])
+                return decoded if isinstance(decoded, dict) else None
             self.misses += 1
         return None
 
