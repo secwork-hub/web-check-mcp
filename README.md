@@ -47,18 +47,28 @@ Gap verified 2026-07-25: no public MCP/SDK/Hermes skill existed for this API. Th
 - **Zero pip deps** — Python 3.10+ stdlib only
 - **STDIO JSON-RPC** with `initialize` handshake + tool annotations (`readOnlyHint` + `openWorldHint`)
 
-## Public API works (with fallback)
+## Public API availability and fallback
 
-Two public bases are tried automatically:
+The wrapper knows these public bases. The response notes below were recorded
+previously without an observation date; they were not rechecked for this update
+and are not a current availability guarantee.
 
-| Base | Status |
+| Base | Previously recorded response (undated) |
 |------|--------|
 | `web-check.as93.net/api` (Netlify mirror) | **200 OK** — more open, Cloudflare front |
 | `web-check.xyz/api` (Vercel primary) | **200/429** — may challenge datacenter IPs |
 
-Set `WEB_CHECK_BASE_URL` explicitly to skip probing. Fallback auto-enables when base starts with `https://web-check.` and can be forced via `WebCheckClient(fallback=True)`.
+`WEB_CHECK_BASE_URL` selects the primary base. Setting it explicitly to a public
+`https://web-check.*` URL does **not** disable fallback: fallback auto-enables
+when the normalized base starts with `https://web-check.`. In library code,
+`WebCheckClient(fallback=False)` restricts candidates to the primary base;
+`WebCheckClient(fallback=True)` includes the configured public alternatives.
+A self-hosted/local base does not auto-enable public fallback.
 
-No key, no auth.
+Fake-response tests cover failover, disabled fallback, sticky base selection and
+challenge responses; they do not establish live endpoint health. These public
+examples use no API key or authentication, but requests can still be challenged,
+rate-limited or unavailable.
 
 ## Self-host (optional)
 
