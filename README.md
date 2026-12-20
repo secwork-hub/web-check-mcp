@@ -2,7 +2,7 @@
 
 # Web Check MCP
 
-<!-- mcp-name: io.github.ameobius-ai/web-check-mcp -->
+<!-- mcp-name: io.github.secwork-hub/web-check-mcp -->
 
 **Web checks. Agent-ready output.**
 
@@ -22,7 +22,7 @@ Select the offline test suite; do not run live API checks for branding QA.
 
 [![PyPI](https://img.shields.io/pypi/v/web-check-mcp)](https://pypi.org/project/web-check-mcp/)
 [![Python](https://img.shields.io/pypi/pyversions/web-check-mcp)](https://pypi.org/project/web-check-mcp/)
-[![CI](https://github.com/ameobius-ai/web-check-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/ameobius-ai/web-check-mcp/actions/workflows/ci.yml)
+[![CI](https://github.com/secwork-hub/web-check-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/secwork-hub/web-check-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![codecov](https://codecov.io/gh/ameobius-ai/web-check-mcp/branch/main/graph/badge.svg)](https://codecov.io/gh/ameobius-ai/web-check-mcp)
 [![Security: bandit](https://img.shields.io/badge/security-bandit-yellow.svg)](https://github.com/PyCQA/bandit)
@@ -207,7 +207,7 @@ After `pip install web-check-mcp`:
 }
 ```
 
-Official registry metadata lives in [`server.json`](./server.json) (`io.github.ameobius-ai/web-check-mcp`). Publish with `mcp-publisher` after the next PyPI release that includes the `mcp-name` marker above.
+Official registry metadata lives in [`server.json`](./server.json) (`io.github.secwork-hub/web-check-mcp`). Publish with `mcp-publisher` after the next PyPI release that includes the `mcp-name` marker above.
 
 ## Tool Reference
 
@@ -236,7 +236,7 @@ This selects the offline fake-opener/temporary-cache suite. Tests marked `integr
 
 ## Production Readiness Features (v0.4.0)
 
-> These features are available on `main` (tagged `v0.4.0` / `v0.4.1` / `v0.4.2`). The latest published package remains v0.3.0; PyPI publication and MCP Registry listing are tracked in [#45](https://github.com/ameobius-ai/web-check-mcp/issues/45).
+> These features are available on `main` (tagged `v0.4.0` / `v0.4.1` / `v0.4.2`). The latest published package remains v0.3.0; PyPI publication and MCP Registry listing are tracked in [#45](https://github.com/secwork-hub/web-check-mcp/issues/45).
 
 ### Reliability
 

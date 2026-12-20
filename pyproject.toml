@@ -42,11 +42,11 @@ dev = [
 web-check-mcp = "src.server:main"
 
 [project.urls]
-Homepage = "https://github.com/ameobius-ai/web-check-mcp"
-Documentation = "https://github.com/ameobius-ai/web-check-mcp#readme"
-Repository = "https://github.com/ameobius-ai/web-check-mcp"
-Issues = "https://github.com/ameobius-ai/web-check-mcp/issues"
-Changelog = "https://github.com/ameobius-ai/web-check-mcp/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/secwork-hub/web-check-mcp"
+Documentation = "https://github.com/secwork-hub/web-check-mcp#readme"
+Repository = "https://github.com/secwork-hub/web-check-mcp"
+Issues = "https://github.com/secwork-hub/web-check-mcp/issues"
+Changelog = "https://github.com/secwork-hub/web-check-mcp/blob/main/CHANGELOG.md"
 
 [build-system]
 requires = ["setuptools>=61"]

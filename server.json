@@ -1,11 +1,11 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.ameobius-ai/web-check-mcp",
+  "name": "io.github.secwork-hub/web-check-mcp",
   "title": "Web Check MCP",
   "description": "Agent wrapper for Lissy93 Web Check — 31 OSINT checks as MCP tools + CLI. Zero pip deps, multi-base failover, parallel fan-out.",
   "version": "0.3.0",
   "repository": {
-    "url": "https://github.com/ameobius-ai/web-check-mcp",
+    "url": "https://github.com/secwork-hub/web-check-mcp",
     "source": "github"
   },
   "packages": [
