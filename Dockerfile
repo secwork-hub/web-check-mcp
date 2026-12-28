@@ -2,7 +2,7 @@
 # For full UI+API self-host, run lissy93/web-check separately and point
 # WEB_CHECK_BASE_URL at it - see docker-compose.yml.
 
-FROM python:3.12-slim AS base
+FROM python:3.15-slim AS base
 
 # Prevent Python from writing .pyc files and enable unbuffered output
 ENV PYTHONDONTWRITEBYTECODE=1 \
